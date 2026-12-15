@@ -1,0 +1,9 @@
+# Entorno de pruebas: dependencias de los tres servicios y herramientas de calidad.
+FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+WORKDIR /src
+ENV UV_PROJECT_ENVIRONMENT=/venv UV_LINK_MODE=copy PATH=/venv/bin:$PATH
+COPY pyproject.toml uv.lock ./
+COPY trip-service/pyproject.toml trip-service/
+COPY agent-service/pyproject.toml agent-service/
+COPY travel-data-service/pyproject.toml travel-data-service/
+RUN uv sync --frozen --all-packages --all-groups

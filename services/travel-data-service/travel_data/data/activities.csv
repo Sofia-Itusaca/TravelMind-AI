@@ -1,0 +1,104 @@
+destination,name,category,hours,cost_pen,setting,effort
+cusco,Plaza de Armas y Catedral,historia,2,40,mixto,bajo
+cusco,Sacsayhuamán y Qenqo,historia,4,70,exterior,medio
+cusco,Barrio de San Blas y sus talleres,cultura,2,0,exterior,medio
+cusco,Mercado de San Pedro,gastronomia,2,25,interior,bajo
+cusco,Qorikancha y convento de Santo Domingo,historia,2,20,interior,bajo
+cusco,Valle Sagrado: Pisac y Ollantaytambo,cultura,9,120,exterior,medio
+cusco,Caminata a la montaña Vinicunca,aventura,10,110,exterior,alto
+cusco,Mirador del Cristo Blanco,naturaleza,2,0,exterior,medio
+cusco,Tarde tranquila en la plaza Regocijo,relajacion,2,10,mixto,bajo
+arequipa,Monasterio de Santa Catalina,historia,3,45,mixto,bajo
+arequipa,Plaza de Armas y Catedral,historia,2,15,mixto,bajo
+arequipa,Mirador de Yanahuara,cultura,1,0,exterior,bajo
+arequipa,Almuerzo en picantería tradicional,gastronomia,2,45,interior,bajo
+arequipa,Museo Santuarios Andinos,cultura,2,25,interior,bajo
+arequipa,Ruta del Sillar,naturaleza,4,60,exterior,medio
+arequipa,Excursión al cañón del Colca,aventura,10,130,exterior,alto
+arequipa,Mercado San Camilo,gastronomia,1,20,interior,bajo
+arequipa,Paseo tranquilo por el barrio San Lázaro,relajacion,2,0,exterior,bajo
+puno,Islas flotantes de los Uros,cultura,3,50,exterior,bajo
+puno,Isla Taquile,cultura,8,90,exterior,medio
+puno,Chullpas de Sillustani,historia,4,55,exterior,medio
+puno,Catedral y jirón Lima,historia,2,0,mixto,bajo
+puno,Mirador Kuntur Wasi,naturaleza,2,0,exterior,alto
+puno,Museo Carlos Dreyer,cultura,1,15,interior,bajo
+puno,Trucha del lago en el centro,gastronomia,2,35,interior,bajo
+puno,Kayak en el Titicaca,aventura,3,90,exterior,medio
+puno,Malecón Ecoturístico al atardecer,relajacion,2,0,exterior,bajo
+ica,Oasis de la Huacachina,relajacion,3,10,exterior,bajo
+ica,Paseo en tubular y sandboard,aventura,2,60,exterior,medio
+ica,Ruta de bodegas de pisco,gastronomia,4,50,mixto,bajo
+ica,Museo Regional de Ica,historia,2,10,interior,bajo
+ica,Cachiche y sus palmeras,cultura,2,5,exterior,bajo
+ica,Plaza de Armas y Catedral de Ica,historia,1,0,mixto,bajo
+ica,Degustación de tejas y chocotejas,gastronomia,1,15,interior,bajo
+ica,Atardecer en las dunas,naturaleza,2,0,exterior,medio
+paracas,Islas Ballestas en lancha,naturaleza,3,65,exterior,bajo
+paracas,Reserva Nacional de Paracas,naturaleza,5,50,exterior,medio
+paracas,Museo Julio C. Tello,historia,1,10,interior,bajo
+paracas,Playa La Mina,relajacion,3,0,exterior,bajo
+paracas,Ruta en bicicleta por la reserva,aventura,4,50,exterior,alto
+paracas,Ceviche en el malecón El Chaco,gastronomia,2,45,mixto,bajo
+paracas,Kayak en la bahía,aventura,2,70,exterior,medio
+paracas,Paseo por el malecón al atardecer,cultura,1,0,exterior,bajo
+trujillo,Ciudadela de Chan Chan,historia,3,15,exterior,medio
+trujillo,Huacas del Sol y de la Luna,historia,3,20,mixto,medio
+trujillo,Huanchaco y los caballitos de totora,cultura,3,20,exterior,bajo
+trujillo,Centro histórico y casonas,historia,2,10,mixto,bajo
+trujillo,Clase de surf en Huanchaco,aventura,2,70,exterior,alto
+trujillo,Complejo El Brujo,cultura,5,40,mixto,medio
+trujillo,Almuerzo de cabrito y shámbar,gastronomia,2,40,interior,bajo
+trujillo,Tarde de playa en Huanchaco,relajacion,3,0,exterior,bajo
+trujillo,Humedales de Huanchaco,naturaleza,2,0,exterior,bajo
+huaraz,Laguna de Llanganuco,naturaleza,8,70,exterior,medio
+huaraz,Caminata a la laguna 69,aventura,10,90,exterior,alto
+huaraz,Chavín de Huántar,historia,10,80,mixto,medio
+huaraz,Museo Arqueológico de Áncash,historia,2,5,interior,bajo
+huaraz,Baños termales de Monterrey,relajacion,3,15,mixto,bajo
+huaraz,Mirador de Rataquenua,naturaleza,3,0,exterior,medio
+huaraz,Mercado central y pachamanca,gastronomia,2,35,interior,bajo
+huaraz,Nevado Pastoruri,aventura,9,75,exterior,alto
+huaraz,Talleres artesanales del centro,cultura,2,10,interior,bajo
+iquitos,Malecón Tarapacá y Casa de Fierro,historia,2,0,exterior,bajo
+iquitos,Mercado de Belén,gastronomia,2,20,mixto,medio
+iquitos,Navegación por el Amazonas,naturaleza,5,90,exterior,bajo
+iquitos,Centro de rescate de manatíes,naturaleza,2,30,exterior,bajo
+iquitos,Laguna de Quistococha,relajacion,4,15,exterior,bajo
+iquitos,Mariposario Pilpintuwasi,naturaleza,3,35,exterior,bajo
+iquitos,Museo de Culturas Indígenas Amazónicas,cultura,2,15,interior,bajo
+iquitos,Caminata guiada en la selva,aventura,6,110,exterior,alto
+iquitos,Cena de juane y tacacho,gastronomia,2,40,interior,bajo
+mancora,Playa principal,relajacion,3,0,exterior,bajo
+mancora,Clase de surf,aventura,2,80,exterior,alto
+mancora,Nado con tortugas en El Ñuro,naturaleza,3,60,exterior,medio
+mancora,Playa Las Pocitas,relajacion,3,0,exterior,bajo
+mancora,Avistamiento de ballenas en temporada,naturaleza,4,120,exterior,bajo
+mancora,Ceviche y mariscos frente al mar,gastronomia,2,50,mixto,bajo
+mancora,Baños de barro en Poza de Barro,relajacion,3,40,exterior,bajo
+mancora,Caleta de Los Órganos,cultura,3,10,exterior,bajo
+tarapoto,Cataratas de Ahuashiyacu,naturaleza,3,30,exterior,medio
+tarapoto,Laguna Azul (El Sauce),relajacion,9,90,exterior,bajo
+tarapoto,Castillo de Lamas y barrio Wayku,cultura,4,35,mixto,bajo
+tarapoto,Taller de chocolate,gastronomia,2,40,interior,bajo
+tarapoto,Rafting en el río Mayo,aventura,4,80,exterior,alto
+tarapoto,Cataratas de Huacamaillo,aventura,6,50,exterior,alto
+tarapoto,Cena de cecina y tacacho,gastronomia,2,35,interior,bajo
+tarapoto,Plaza Mayor y Museo Regional,historia,2,10,mixto,bajo
+tingo-maria,Cueva de las Lechuzas,naturaleza,3,20,mixto,medio
+tingo-maria,Mirador de la Bella Durmiente,naturaleza,2,0,exterior,medio
+tingo-maria,Catarata Gloria Pata,aventura,4,15,exterior,alto
+tingo-maria,Jardín Botánico de Tingo María,naturaleza,2,10,exterior,bajo
+tingo-maria,Balneario Cueva de las Pavas,relajacion,4,15,exterior,bajo
+tingo-maria,Velo de las Ninfas,naturaleza,3,15,exterior,medio
+tingo-maria,Ruta del cacao y el café,gastronomia,4,45,mixto,bajo
+tingo-maria,Museo y zoocriadero de la UNAS,cultura,2,10,mixto,bajo
+ayacucho,Plaza Mayor y Catedral,historia,2,10,mixto,bajo
+ayacucho,Complejo arqueológico Wari,historia,4,35,exterior,medio
+ayacucho,Pampa de Ayacucho y Quinua,historia,5,40,exterior,medio
+ayacucho,Barrio artesano de Santa Ana,cultura,3,10,mixto,bajo
+ayacucho,Museo de la Memoria ANFASEP,cultura,2,5,interior,bajo
+ayacucho,Mirador de Acuchimay,naturaleza,2,0,exterior,medio
+ayacucho,Puca picante en el mercado,gastronomia,2,30,interior,bajo
+ayacucho,Caminata a las aguas de Millpu,aventura,10,90,exterior,alto
+ayacucho,Muyuchi y tarde en la plaza,relajacion,1,10,exterior,bajo

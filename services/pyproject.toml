@@ -1,0 +1,32 @@
+[project]
+name = "travelmind-services"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["trip-service", "agent-service", "travel-data-service"]
+
+[dependency-groups]
+dev = ["pytest>=9", "pytest-asyncio>=1", "pytest-cov>=6", "schemathesis>=4.36", "ruff>=0.14", "bandit>=1.8", "pip-audit>=2.9"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "--import-mode=importlib -q -m 'not live'"
+pythonpath = ["common", "trip-service", "agent-service", "travel-data-service", "agent-service/tests", "trip-service/tests"]
+markers = ["integration: requiere PostgreSQL", "live: llama a servicios externos reales"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC"]
+ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/*" = ["E501"]

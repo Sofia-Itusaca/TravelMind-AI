@@ -1,0 +1,11 @@
+{
+  "as_of": "2026-12-15",
+  "kind": "SUPUESTOS",
+  "notice": "Importes de referencia definidos como supuestos del proyecto. No provienen de empresas ni son precios de mercado.",
+  "styles": {
+    "economico": {"fare_base": "10", "fare_per_km": "0.08", "local_daily": "10", "room_night": "70", "food_daily": "35", "activities_daily": "35"},
+    "estandar": {"fare_base": "20", "fare_per_km": "0.14", "local_daily": "20", "room_night": "150", "food_daily": "65", "activities_daily": "70"},
+    "confort": {"fare_base": "120", "fare_per_km": "0.25", "local_daily": "45", "room_night": "350", "food_daily": "130", "activities_daily": "130"}
+  },
+  "air": {"fare_base": "110", "fare_per_km": "0.22"}
+}

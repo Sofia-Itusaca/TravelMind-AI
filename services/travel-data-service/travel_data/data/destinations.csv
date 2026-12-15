@@ -1,0 +1,14 @@
+slug,name,region,latitude,longitude,altitude_m,price_index,air_only,is_destination,summary
+lima,Lima,Lima,-12.0464,-77.0428,154,1.00,0,0,Punto de partida
+cusco,Cusco,Cusco,-13.5320,-71.9675,3399,1.15,0,1,"Capital inca, plazas coloniales y puerta al Valle Sagrado"
+arequipa,Arequipa,Arequipa,-16.3989,-71.5350,2335,1.00,0,1,"Sillar blanco, volcanes y cocina de picantería"
+puno,Puno,Puno,-15.8402,-70.0219,3827,0.90,0,1,"El lago Titicaca, sus islas y sus comunidades"
+ica,Ica,Ica,-14.0678,-75.7286,406,0.95,0,1,"Dunas, oasis y bodegas de pisco"
+paracas,Paracas,Ica,-13.8340,-76.2510,5,1.15,0,1,"Desierto frente al mar y fauna marina"
+trujillo,Trujillo,La Libertad,-8.1116,-79.0288,34,0.90,0,1,"Ciudades de adobe, mar y marinera"
+huaraz,Huaraz,Áncash,-9.5278,-77.5278,3052,0.90,0,1,"Lagunas turquesa y nevados de la Cordillera Blanca"
+iquitos,Iquitos,Loreto,-3.7491,-73.2538,106,1.10,1,1,"Amazonía profunda, a la que se llega por aire o río"
+mancora,Máncora,Piura,-4.1078,-81.0475,5,1.15,0,1,"Playa, olas y atardeceres del norte"
+tarapoto,Tarapoto,San Martín,-6.4825,-76.3733,356,0.95,0,1,"Cataratas, cacao y selva alta"
+tingo-maria,Tingo María,Huánuco,-9.2953,-75.9957,647,0.80,0,1,"La Bella Durmiente, cuevas y cataratas"
+ayacucho,Ayacucho,Ayacucho,-13.1588,-74.2232,2761,0.85,0,1,"Iglesias, retablos y memoria andina"
