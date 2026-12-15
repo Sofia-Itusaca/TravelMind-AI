@@ -1,0 +1,62 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Figtree Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Figtree Variable', sans-serif;
+
+  --color-ink: #16193a;
+  --color-muted: #565b7a;
+  --color-line: #d9dcea;
+  --color-field: #8b90ae;
+  --color-mist: #f3f4fa;
+  --color-cobalt: #1d2f8f;
+  --color-cobalt-deep: #142169;
+  --color-cobalt-soft: #e5e9fb;
+  --color-sun: #f5b81c;
+  --color-sun-soft: #fff3d1;
+  --color-leaf: #17694a;
+  --color-leaf-soft: #def3e8;
+  --color-brick: #b02a1c;
+  --color-brick-soft: #fde7e3;
+}
+
+@layer base {
+  body {
+    @apply bg-mist font-sans text-ink antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display text-balance;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-sun);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--color-ink);
+  }
+}
+
+@utility card {
+  @apply rounded-2xl border border-line bg-white;
+}
+@utility btn {
+  @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60;
+}
+@utility btn-primary {
+  @apply btn bg-cobalt text-white hover:bg-cobalt-deep;
+}
+@utility btn-quiet {
+  @apply btn border border-field bg-white text-ink hover:bg-mist;
+}
+@utility input {
+  @apply block min-h-11 w-full rounded-xl border border-field bg-white px-3.5 py-2 text-ink aria-invalid:border-2 aria-invalid:border-brick;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
