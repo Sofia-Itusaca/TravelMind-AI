@@ -1,0 +1,19 @@
+.env
+.env.*
+!.env.example
+.travelmind/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+coverage/
+test-results/
+playwright-report/
+
+# Notas del equipo y la cuenta
+CLAUDE.local.md
