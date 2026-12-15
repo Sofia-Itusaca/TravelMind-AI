@@ -1,0 +1,16 @@
+{
+  "name": "travelmind-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Planificador de viajes por el Perú con agentes de IA",
+  "bin": {
+    "travelmind": "cli/travelmind.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --experimental-test-module-mocks --no-warnings --test cli/cloud.test.mjs"
+  }
+}

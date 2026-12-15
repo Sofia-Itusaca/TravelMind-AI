@@ -1,0 +1,255 @@
+// Encendido y apagado en AWS. Dos pilas de CloudFormation:
+//   travelmind-base  se conserva: imágenes (ECR), respaldos (S3) y alerta de gasto
+//   travelmind-app   se cobra por hora: `cloud stop` la elimina por completo
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { backup, deploy, kubeClient, logs, SERVICES } from './kube.mjs';
+import { capture, confirm, fail, llmSettings, run, say, sleep, STATE, waitForUrl } from './lib.mjs';
+
+const REGION = 'us-east-1';
+const BASE = 'travelmind-base';
+const APP = 'travelmind-app';
+const CLUSTER = 'travelmind';
+const BACKUP_KEY = 'travelmind.dump';
+const KUBECONFIG = join(STATE, 'kubeconfig-eks');
+const BACKUP = join(STATE, 'backups', 'eks.dump');
+// Precios de us-east-1 consultados el 2026-12-15: EKS 0,10; m7i-flex.large 0,0958; NLB 0,0285; IPv4 0,005; discos 0,0027
+const USD_PER_HOUR = 0.232;
+const money = (n) => `${n.toFixed(2).replace('.', ',')} USD`;
+
+const aws = (...args) => capture('aws', [...args, '--region', REGION, '--output', 'json']);
+function must(message, ...args) {
+  const result = aws(...args);
+  if (result.code !== 0) fail(`${message}\n${result.err}`);
+  return result.out ? JSON.parse(result.out) : null;
+}
+
+function login(profile) {
+  process.env.AWS_PROFILE = profile; // también lo usa kubectl para autenticarse
+  process.env.AWS_PAGER = '';
+  process.env.AWS_CLI_FILE_ENCODING = 'UTF-8';
+  const who = aws('sts', 'get-caller-identity');
+  if (who.code !== 0)
+    fail(`No hay una sesión de AWS válida con el perfil "${profile}".\nInicia sesión: aws login --profile ${profile} --region ${REGION}\n\n${who.err}`);
+  const { Arn, Account } = JSON.parse(who.out);
+  if (Arn.endsWith(':root'))
+    fail(`El perfil "${profile}" usa la cuenta root. Por seguridad no se despliega con ella.\nCrea un usuario de IAM propio y sigue docs/deployment/AWS.md.`);
+  say(`AWS: ${Arn.split('/').pop()}, cuenta terminada en ${Account.slice(-4)}, región ${REGION}`);
+}
+
+function stack(name) {
+  const result = aws('cloudformation', 'describe-stacks', '--stack-name', name);
+  if (result.code !== 0) {
+    if (result.err.includes('does not exist')) return null;
+    fail(`No se pudo consultar ${name}:\n${result.err}`);
+  }
+  const [s] = JSON.parse(result.out).Stacks;
+  const out = Object.fromEntries((s.Outputs ?? []).map((o) => [o.OutputKey, o.OutputValue]));
+  return { status: s.StackStatus, created: new Date(s.CreationTime), out };
+}
+
+function explainFailure(name) {
+  const events = aws('cloudformation', 'describe-stack-events', '--stack-name', name, '--max-items', '200');
+  if (events.code !== 0) return;
+  const failed = JSON.parse(events.out).StackEvents.filter(
+    (e) => e.ResourceStatus.endsWith('FAILED') && !/cancelled/i.test(e.ResourceStatusReason ?? ''),
+  );
+  for (const e of failed.slice(0, 5)) say(`  ${e.LogicalResourceId}: ${e.ResourceStatusReason}`);
+}
+
+function deployStack(name, file, params, ...extra) {
+  const overrides = Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`);
+  const { code } = run('aws', [
+    'cloudformation', 'deploy', '--region', REGION, '--stack-name', name, '--template-file', file,
+    '--no-fail-on-empty-changeset', '--tags', 'project=travelmind', ...extra,
+    ...(overrides.length ? ['--parameter-overrides', ...overrides] : []),
+  ]);
+  if (code !== 0) {
+    explainFailure(name);
+    fail(`No se pudo crear ${name}. Comprueba el estado con: travelmind cloud status`);
+  }
+  return stack(name).out;
+}
+
+/** Elimina la pila y espera. Un segundo intento resuelve dependencias de red que AWS libera con retraso. */
+async function deleteStack(name) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    must('No se pudo iniciar la eliminación.', 'cloudformation', 'delete-stack', '--stack-name', name);
+    let current;
+    while ((current = stack(name))?.status === 'DELETE_IN_PROGRESS') {
+      process.stdout.write('.');
+      await sleep(20_000);
+    }
+    say('');
+    if (!current) return;
+    explainFailure(name);
+  }
+  fail(`AWS no pudo eliminar todo ${name} y puede seguir cobrando.\nRepite el comando o revisa CloudFormation en la consola.`);
+}
+
+function pushImages(registry) {
+  const git = (...args) => capture('git', args);
+  const head = git('rev-parse', '--short=12', 'HEAD');
+  if (head.code !== 0) fail('Se necesita el repositorio Git para etiquetar las imágenes.');
+  const tag = head.out + (git('status', '--porcelain').out ? `-${Date.now().toString(36)}` : '');
+  const password = capture('aws', ['ecr', 'get-login-password', '--region', REGION]);
+  if (password.code !== 0) fail(`No se pudo acceder a ECR:\n${password.err}`);
+  const auth = capture('docker', ['login', '--username', 'AWS', '--password-stdin', registry], { input: password.out });
+  if (auth.code !== 0) fail(`Docker no pudo acceder a ECR:\n${auth.err}`);
+  if (run('docker', ['compose', 'build']).code !== 0) fail('No se pudieron construir las imágenes.');
+  for (const name of SERVICES) {
+    const published = aws('ecr', 'describe-images', '--repository-name', `travelmind/${name}`, '--image-ids', `imageTag=${tag}`);
+    if (published.code === 0) continue;
+    const target = `${registry}/travelmind/${name}:${tag}`;
+    if (run('docker', ['tag', `travelmind/${name}:dev`, target]).code || run('docker', ['push', '-q', target]).code)
+      fail(`No se pudo publicar ${name}.`);
+  }
+  return tag;
+}
+
+function connect() {
+  const result = aws('eks', 'update-kubeconfig', '--name', CLUSTER, '--kubeconfig', KUBECONFIG);
+  if (result.code !== 0) fail(`No se pudo acceder al clúster:\n${result.err}`);
+  return kubeClient(KUBECONFIG);
+}
+
+/** Hay algo que respaldar si la base existe y tiene tablas. Si no se puede saber, se detiene. */
+function hasData(kube) {
+  const pod = kube.read('get', 'pod', 'postgres-0');
+  if (pod.code !== 0) {
+    if (pod.err.includes('NotFound')) return false;
+    fail(`No se pudo consultar el clúster:\n${pod.err}`);
+  }
+  const count = kube.read('exec', 'postgres-0', '--', 'psql', '-U', 'postgres', '-d', 'travelmind', '-tAc',
+    "select count(*) from pg_tables where schemaname = 'trip'");
+  if (count.code !== 0) fail(`La base de datos no responde:\n${count.err}`);
+  return count.out !== '0';
+}
+
+function saveBackup(bucket) {
+  const kube = connect();
+  if (!hasData(kube)) return say('La base está vacía: no hay datos que respaldar.');
+  backup(kube, BACKUP);
+  const local = `s3://${bucket}/${BACKUP_KEY}`;
+  if (run('aws', ['s3', 'cp', BACKUP, local, '--region', REGION, '--only-show-errors']).code !== 0)
+    fail('No se pudo subir el respaldo a S3.');
+  const copy = `${BACKUP}.comprobacion`;
+  if (run('aws', ['s3', 'cp', local, copy, '--region', REGION, '--only-show-errors']).code !== 0) fail('No se pudo verificar el respaldo.');
+  const same = readFileSync(copy).equals(readFileSync(BACKUP));
+  rmSync(copy);
+  if (!same) fail('El respaldo de S3 no coincide con el original.');
+  say('Respaldo guardado y verificado en S3.');
+}
+
+const commands = {
+  async start(options) {
+    const current = stack(APP);
+    say(`\nSe creará o actualizará en AWS: un clúster EKS, un nodo m7i-flex.large, un balanceador, un disco y CloudFront.`);
+    say(`Costo aproximado: ${money(USD_PER_HOUR)} por hora, ${money(USD_PER_HOUR * 24)} por día, hasta ejecutar: travelmind cloud stop`);
+    if (!options.yes && !(await confirm('¿Crear los recursos?'))) return say('No se creó nada.');
+    if (current && /^(ROLLBACK|DELETE)/.test(current.status)) {
+      say('Limpiando un intento anterior que no terminó…');
+      await deleteStack(APP);
+    } else if (current?.status.endsWith('IN_PROGRESS')) fail(`Hay una operación en curso (${current.status}). Espera a que termine.`);
+
+    if (stack(BASE)?.status === 'ROLLBACK_COMPLETE') await deleteStack(BASE);
+    const base = deployStack(BASE, 'deploy/aws/base.yaml', { AlertEmail: options.email });
+    const tag = pushImages(base.Registry);
+    const lists = must('No se encontró la lista de direcciones de CloudFront.', 'ec2', 'describe-managed-prefix-lists',
+      '--filters', 'Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing');
+    say('Creando la infraestructura. La primera vez tarda entre 15 y 25 minutos.');
+    const app = deployStack(APP, 'deploy/aws/app.yaml', { CloudFrontPrefixList: lists.PrefixLists[0].PrefixListId }, '--capabilities', 'CAPABILITY_IAM');
+
+    const { nodegroup } = must('No se pudo leer el grupo de nodos.', 'eks', 'describe-nodegroup', '--cluster-name', CLUSTER, '--nodegroup-name', app.NodegroupName);
+    must('No se pudo conectar el balanceador con el nodo.', 'autoscaling', 'attach-load-balancer-target-groups',
+      '--auto-scaling-group-name', nodegroup.resources.autoScalingGroups[0].name, '--target-group-arns', app.TargetGroup);
+
+    rmSync(BACKUP, { force: true });
+    const saved = aws('s3api', 'head-object', '--bucket', base.BackupBucket, '--key', BACKUP_KEY);
+    if (saved.code === 0) must('No se pudo descargar el respaldo.', 's3api', 'get-object', '--bucket', base.BackupBucket, '--key', BACKUP_KEY, BACKUP);
+    else if (!/404|Not Found/.test(saved.err)) fail(`No se pudo comprobar si hay un respaldo:\n${saved.err}`);
+    deploy(connect(), {
+      overlay: 'eks',
+      edit: (yaml) =>
+        yaml
+          .replace(/image: travelmind\/([\w-]+):dev/g, `image: ${base.Registry}/travelmind/$1:${tag}`)
+          .replace('__DATA_VOLUME_ID__', app.DataVolume),
+      llm: llmSettings(),
+      backupFile: existsSync(BACKUP) ? BACKUP : undefined,
+    });
+    say('Esperando a que la dirección pública responda…');
+    await waitForUrl(`${app.Url}/api/v1/auth/me`, [401], 900);
+    say(`\nTravelMind AI está en línea: ${app.Url}\nPara detener el gasto: travelmind cloud stop`);
+  },
+
+  async status() {
+    const app = stack(APP);
+    if (!app) return say('Apagado: no hay infraestructura con cobro por hora. Enciéndelo con: travelmind cloud start');
+    const hours = (Date.now() - app.created) / 3_600_000;
+    say(`Infraestructura: ${app.status}`);
+    say(`Encendido hace ${hours.toFixed(1)} h. Costo aproximado: ${money(hours * USD_PER_HOUR)} (estimación, no la factura)`);
+    if (!app.out.Url) return;
+    connect().show('get', 'pods,services,pvc');
+    const ok = await waitForUrl(`${app.out.Url}/api/v1/auth/me`, [401], 0);
+    say(`\n${app.out.Url} ${ok ? 'responde correctamente' : 'no responde'}`);
+  },
+
+  async logs(_, args) {
+    if (!stack(APP)) fail('La aplicación está apagada en AWS.');
+    logs(connect(), args);
+  },
+
+  async stop(options) {
+    const app = stack(APP);
+    if (!app) return say('Ya está apagado: no hay infraestructura con cobro por hora.');
+    say('\nSe respaldará la base de datos y se eliminarán: clúster, nodo, balanceador, disco, red y CloudFront.');
+    say('Se conservan: código, imágenes en ECR y respaldos en S3 (unos centavos al mes). La próxima URL será distinta.');
+    if (options['sin-respaldo']) say('ATENCIÓN: con --sin-respaldo se pierden los datos creados desde el último respaldo.');
+    if (!options.yes && !(await confirm('¿Apagar y eliminar?'))) return say('No se eliminó nada.');
+    const cluster = aws('eks', 'describe-cluster', '--name', CLUSTER);
+    if (cluster.code !== 0 && !cluster.err.includes('ResourceNotFoundException')) fail(`No se pudo consultar el clúster:\n${cluster.err}`);
+    if (cluster.code === 0 && !options['sin-respaldo']) {
+      try {
+        saveBackup(stack(BASE).out.BackupBucket);
+      } catch (error) {
+        fail(`${error.message}\n\nNo se eliminó nada y AWS sigue cobrando. Si aceptas perder esos datos: travelmind cloud stop --sin-respaldo`);
+      }
+    }
+    say('Eliminando la infraestructura. Suele tardar entre 10 y 20 minutos.');
+    await deleteStack(APP);
+    const left = must('No se pudo comprobar el resultado.', 'resourcegroupstaggingapi', 'get-resources', '--tag-filters', 'Key=project,Values=travelmind',
+      '--resource-type-filters', 'eks:cluster', 'ec2:instance', 'ec2:volume', 'elasticloadbalancing:loadbalancer');
+    const pending = left.ResourceTagMappingList.map((r) => r.ResourceARN.split(':').pop()).filter(stillExists);
+    if (pending.length) fail(`La pila se eliminó, pero AWS aún lista: ${pending.join(', ')}. Revísalo en la consola.`);
+    say('Apagado. No quedan recursos con cobro por hora. Para volver a encender: travelmind cloud start');
+  },
+};
+
+/** El índice de etiquetas conserva durante un rato recursos ya eliminados: se comprueba cada uno. */
+function stillExists(id) {
+  const name = id.split('/').pop();
+  if (id.startsWith('instance/')) {
+    const r = aws('ec2', 'describe-instances', '--instance-ids', name);
+    return r.code === 0 && JSON.parse(r.out).Reservations.some((x) => x.Instances.some((i) => i.State.Name !== 'terminated'));
+  }
+  if (id.startsWith('volume/')) return aws('ec2', 'describe-volumes', '--volume-ids', name).code === 0;
+  if (id.startsWith('cluster/')) return aws('eks', 'describe-cluster', '--name', name).code === 0;
+  return aws('elbv2', 'describe-load-balancers', '--names', id.split('/').at(-2)).code === 0;
+}
+
+export async function cloud([command, ...rest], help) {
+  if (!Object.hasOwn(commands, command ?? '')) fail(`Uso de cloud:\n\n${help}`);
+  const { values, positionals } = parseArgs({
+    args: rest,
+    allowPositionals: true,
+    options: {
+      profile: { type: 'string', default: process.env.TRAVELMIND_AWS_PROFILE ?? 'travelmind' },
+      email: { type: 'string' },
+      yes: { type: 'boolean', default: false },
+      'sin-respaldo': { type: 'boolean', default: false },
+    },
+  });
+  login(values.profile);
+  await commands[command](values, positionals);
+}
