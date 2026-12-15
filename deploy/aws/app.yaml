@@ -1,0 +1,239 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: TravelMind AI - todo lo que se cobra por hora. Eliminar esta pila detiene el gasto.
+
+# Visitante --HTTPS--> CloudFront --VPC origin--> balanceador interno --> NodePort 30080 --> frontend
+# El nodo no acepta conexiones desde Internet. Su IP publica solo sirve para salir, y evita pagar un NAT Gateway.
+
+Parameters:
+  CloudFrontPrefixList: { Type: String }
+  KubernetesVersion: { Type: String, Default: "1.36" }
+  InstanceType: { Type: String, Default: m7i-flex.large }
+
+Resources:
+  # --- Red ---
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.60.0.0/16
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: travelmind }]
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref InternetGateway }
+  PublicA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Sub "${AWS::Region}a"
+      CidrBlock: 10.60.0.0/20
+      MapPublicIpOnLaunch: true
+      Tags: [{ Key: Name, Value: travelmind-publica-a }]
+  PublicB: # EKS exige dos zonas
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Sub "${AWS::Region}b"
+      CidrBlock: 10.60.16.0/20
+      Tags: [{ Key: Name, Value: travelmind-publica-b }]
+  PrivateA: # solo para el balanceador interno; sin ruta a Internet
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Sub "${AWS::Region}a"
+      CidrBlock: 10.60.32.0/24
+      Tags: [{ Key: Name, Value: travelmind-privada-a }]
+  PublicRoutes:
+    Type: AWS::EC2::RouteTable
+    Properties: { VpcId: !Ref Vpc }
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: { RouteTableId: !Ref PublicRoutes, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref InternetGateway }
+  RoutesA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicA, RouteTableId: !Ref PublicRoutes }
+  RoutesB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref PublicB, RouteTableId: !Ref PublicRoutes }
+
+  # --- Cluster ---
+  ClusterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: eks.amazonaws.com }, Action: "sts:AssumeRole" }]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEKSClusterPolicy"]
+  Cluster:
+    Type: AWS::EKS::Cluster
+    Properties:
+      Name: travelmind
+      Version: !Ref KubernetesVersion
+      RoleArn: !GetAtt ClusterRole.Arn
+      BootstrapSelfManagedAddons: false
+      UpgradePolicy: { SupportType: STANDARD } # nunca pasa al soporte extendido, que cuesta seis veces mas
+      AccessConfig: { AuthenticationMode: API, BootstrapClusterCreatorAdminPermissions: true }
+      ResourcesVpcConfig:
+        SubnetIds: [!Ref PublicA, !Ref PublicB]
+        EndpointPublicAccess: true # la API exige credenciales de IAM
+        EndpointPrivateAccess: true
+  NodeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEKSWorkerNodePolicy"
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEKS_CNI_Policy"
+  NodeTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 } # los pods no alcanzan las credenciales del nodo
+        BlockDeviceMappings:
+          - { DeviceName: /dev/xvda, Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true } }
+        TagSpecifications:
+          - { ResourceType: instance, Tags: [{ Key: Name, Value: travelmind-nodo }, { Key: project, Value: travelmind }] }
+          - { ResourceType: volume, Tags: [{ Key: project, Value: travelmind }] }
+  CniAddon:
+    Type: AWS::EKS::Addon
+    Properties: { ClusterName: !Ref Cluster, AddonName: vpc-cni, ConfigurationValues: '{"enableNetworkPolicy":"true"}' }
+  KubeProxyAddon:
+    Type: AWS::EKS::Addon
+    Properties: { ClusterName: !Ref Cluster, AddonName: kube-proxy }
+  PodIdentityAddon:
+    Type: AWS::EKS::Addon
+    Properties: { ClusterName: !Ref Cluster, AddonName: eks-pod-identity-agent }
+  Nodes:
+    Type: AWS::EKS::Nodegroup
+    DependsOn: [DefaultRoute, RoutesA, CniAddon, KubeProxyAddon]
+    Properties:
+      ClusterName: !Ref Cluster
+      NodeRole: !GetAtt NodeRole.Arn
+      Subnets: [!Ref PublicA] # la misma zona que el disco de datos
+      InstanceTypes: [!Ref InstanceType]
+      AmiType: AL2023_x86_64_STANDARD
+      LaunchTemplate: { Id: !Ref NodeTemplate, Version: !GetAtt NodeTemplate.LatestVersionNumber }
+      ScalingConfig: { MinSize: 1, DesiredSize: 1, MaxSize: 1 }
+  DnsAddon:
+    Type: AWS::EKS::Addon
+    DependsOn: Nodes
+    Properties: { ClusterName: !Ref Cluster, AddonName: coredns }
+  StorageRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: pods.eks.amazonaws.com }, Action: ["sts:AssumeRole", "sts:TagSession"] }]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"]
+  StorageAddon:
+    Type: AWS::EKS::Addon
+    DependsOn: [Nodes, PodIdentityAddon]
+    Properties:
+      ClusterName: !Ref Cluster
+      AddonName: aws-ebs-csi-driver
+      PodIdentityAssociations: [{ ServiceAccount: ebs-csi-controller-sa, RoleArn: !GetAtt StorageRole.Arn }]
+  DataVolume:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Delete # travelmind cloud stop respalda la base antes de eliminar la pila
+    UpdateReplacePolicy: Snapshot
+    Properties:
+      AvailabilityZone: !Sub "${AWS::Region}a"
+      Size: 5
+      VolumeType: gp3
+      Encrypted: true
+      Tags: [{ Key: Name, Value: travelmind-datos }]
+
+  # --- Entrada ---
+  BalancerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Balanceador interno de TravelMind, solo CloudFront
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, SourcePrefixListId: !Ref CloudFrontPrefixList, Description: CloudFront }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 10.60.0.0/16, Description: Interfaces de CloudFront en la VPC }
+      SecurityGroupEgress:
+        - { IpProtocol: tcp, FromPort: 30080, ToPort: 30080, CidrIp: 10.60.0.0/20, Description: NodePort }
+  NodePortFromBalancer:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !GetAtt Cluster.ClusterSecurityGroupId
+      SourceSecurityGroupId: !Ref BalancerSecurityGroup
+      IpProtocol: tcp
+      FromPort: 30080
+      ToPort: 30080
+      Description: NodePort desde el balanceador
+  Balancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Type: network
+      Scheme: internal
+      Subnets: [!Ref PrivateA]
+      SecurityGroups: [!Ref BalancerSecurityGroup]
+  Targets: # la CLI registra aqui el grupo de nodos: CloudFormation no expone su grupo de escalado
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Protocol: TCP
+      Port: 30080
+      TargetType: instance
+      HealthCheckProtocol: HTTP
+      HealthCheckPath: /healthz
+      HealthCheckIntervalSeconds: 10
+      HealthyThresholdCount: 2
+      TargetGroupAttributes: [{ Key: deregistration_delay.timeout_seconds, Value: "10" }]
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Balancer
+      Protocol: TCP
+      Port: 80
+      DefaultActions: [{ Type: forward, TargetGroupArn: !Ref Targets }]
+  Origin:
+    Type: AWS::CloudFront::VpcOrigin
+    DependsOn: [Listener, GatewayAttachment]
+    Properties:
+      VpcOriginEndpointConfig:
+        Name: travelmind
+        Arn: !Ref Balancer
+        HTTPPort: 80
+        OriginProtocolPolicy: http-only
+  SecurityHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: travelmind-hsts
+        SecurityHeadersConfig:
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, Override: true }
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: TravelMind AI
+        HttpVersion: http2and3
+        PriceClass: PriceClass_All # incluye Sudamerica
+        Origins:
+          - Id: app
+            DomainName: !GetAtt Balancer.DNSName
+            VpcOriginConfig: { VpcOriginId: !GetAtt Origin.Id, OriginReadTimeout: 60 }
+        DefaultCacheBehavior:
+          TargetOriginId: app
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          Compress: true
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # CachingDisabled
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3 # AllViewer
+          ResponseHeadersPolicyId: !Ref SecurityHeaders
+
+Outputs:
+  Url: { Value: !Sub "https://${Distribution.DomainName}" }
+  ClusterName: { Value: !Ref Cluster }
+  NodegroupName: { Value: !GetAtt Nodes.NodegroupName }
+  TargetGroup: { Value: !Ref Targets }
+  DataVolume: { Value: !Ref DataVolume }

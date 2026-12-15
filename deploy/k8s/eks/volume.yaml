@@ -1,0 +1,13 @@
+# El disco lo crea CloudFormation: se elimina con la pila y no puede quedar huérfano.
+apiVersion: v1
+kind: PersistentVolume
+metadata: { name: travelmind-data }
+spec:
+  capacity: { storage: 5Gi }
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  csi:
+    driver: ebs.csi.aws.com
+    fsType: ext4
+    volumeHandle: __DATA_VOLUME_ID__

@@ -1,0 +1,98 @@
+name: travelmind
+
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    options: { max-size: 10m, max-file: "3" }
+
+x-db-ready: &db-ready
+  postgres: { condition: service_healthy }
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: travelmind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Ejecuta travelmind start}
+      TRIP_DB_PASSWORD: ${TRIP_DB_PASSWORD:?}
+      AGENT_DB_PASSWORD: ${AGENT_DB_PASSWORD:?}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/k8s/base/postgres-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U postgres -d travelmind"]
+      interval: 3s
+      retries: 20
+
+  trip-migrate:
+    <<: *service
+    image: travelmind/trip-service:dev
+    build: { context: services, dockerfile: trip-service/Dockerfile }
+    command: [alembic, upgrade, head]
+    restart: on-failure:3
+    environment: &trip-env
+      DATABASE_URL: postgresql+psycopg://trip:${TRIP_DB_PASSWORD}@postgres:5432/travelmind
+    depends_on: *db-ready
+
+  agent-migrate:
+    <<: *service
+    image: travelmind/agent-service:dev
+    build: { context: services, dockerfile: agent-service/Dockerfile }
+    command: [alembic, upgrade, head]
+    restart: on-failure:3
+    environment: &agent-env
+      DATABASE_URL: postgresql+psycopg://agent:${AGENT_DB_PASSWORD}@postgres:5432/travelmind
+    depends_on: *db-ready
+
+  travel-data-service:
+    <<: *service
+    image: travelmind/travel-data-service:dev
+    build: { context: services, dockerfile: travel-data-service/Dockerfile }
+    environment:
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?}
+
+  agent-service:
+    <<: *service
+    image: travelmind/agent-service:dev
+    environment:
+      <<: *agent-env
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
+      TRAVEL_DATA_URL: http://travel-data-service:8000
+      LLM_PROVIDER: ${LLM_PROVIDER:-simulado}
+      LLM_MODEL: ${LLM_MODEL:-claude-opus-5-5}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_DAILY_TOKEN_LIMIT: ${LLM_DAILY_TOKEN_LIMIT:-1000000}
+    depends_on:
+      agent-migrate: { condition: service_completed_successfully }
+      travel-data-service: { condition: service_healthy }
+
+  trip-service:
+    <<: *service
+    image: travelmind/trip-service:dev
+    environment:
+      <<: *trip-env
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
+      AGENT_SERVICE_URL: http://agent-service:8000
+      TRAVEL_DATA_URL: http://travel-data-service:8000
+      DAILY_PLAN_LIMIT: ${DAILY_PLAN_LIMIT:-10}
+      COOKIE_SECURE: "false" # solo en local, sin HTTPS
+    depends_on:
+      trip-migrate: { condition: service_completed_successfully }
+      agent-service: { condition: service_healthy }
+
+  frontend:
+    <<: *service
+    image: travelmind/frontend:dev
+    build: frontend
+    tmpfs: [/tmp, "/etc/nginx/conf.d:uid=101"]
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:8080"]
+    depends_on:
+      trip-service: { condition: service_healthy }
+
+volumes:
+  postgres-data:

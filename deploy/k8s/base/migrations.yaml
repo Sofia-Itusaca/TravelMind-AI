@@ -1,0 +1,37 @@
+apiVersion: batch/v1
+kind: Job
+metadata: { name: trip-migrate }
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 180
+  template:
+    metadata: { labels: { app: trip-migrate, db-client: "true" } }
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: app
+          image: travelmind/trip-service:dev
+          command: [alembic, upgrade, head]
+          envFrom: [{ secretRef: { name: trip-service } }]
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+---
+apiVersion: batch/v1
+kind: Job
+metadata: { name: agent-migrate }
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 180
+  template:
+    metadata: { labels: { app: agent-migrate, db-client: "true" } }
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: app
+          image: travelmind/agent-service:dev
+          command: [alembic, upgrade, head]
+          envFrom: [{ secretRef: { name: agent-service } }]
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }

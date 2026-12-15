@@ -1,0 +1,15 @@
+# EKS. Entrada: CloudFront (HTTPS) → balanceador interno → NodePort 30080.
+# La CLI sustituye las imágenes travelmind/*:dev y __DATA_VOLUME_ID__.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: travelmind
+resources: [../base, volume.yaml]
+patches:
+  - target: { kind: Service, name: frontend }
+    patch: |
+      - { op: add, path: /spec/type, value: NodePort }
+      - { op: add, path: /spec/ports/0/nodePort, value: 30080 }
+  - target: { kind: PersistentVolumeClaim, name: postgres-data }
+    patch: |
+      - { op: add, path: /spec/storageClassName, value: "" }
+      - { op: add, path: /spec/volumeName, value: travelmind-data }

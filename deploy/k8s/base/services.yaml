@@ -1,0 +1,136 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: trip-service }
+data:
+  AGENT_SERVICE_URL: "http://agent-service:8000"
+  TRAVEL_DATA_URL: "http://travel-data-service:8000"
+  DAILY_PLAN_LIMIT: "10"
+  COOKIE_SECURE: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: agent-service }
+data:
+  TRAVEL_DATA_URL: "http://travel-data-service:8000"
+  LLM_PROVIDER: "simulado"
+  LLM_MODEL: "claude-opus-5-5"
+  LLM_DAILY_TOKEN_LIMIT: "1000000"
+---
+apiVersion: v1
+kind: Service
+metadata: { name: frontend }
+spec:
+  selector: { app: frontend }
+  ports: [{ port: 8080 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: frontend }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: frontend } }
+  template:
+    metadata: { labels: { app: frontend } }
+    spec:
+      containers:
+        - name: app
+          image: travelmind/frontend:dev
+          ports: [{ containerPort: 8080 }]
+          startupProbe: { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 3, failureThreshold: 30 }
+          livenessProbe: { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 15, timeoutSeconds: 3 }
+          readinessProbe: { httpGet: { path: /healthz, port: 8080 }, periodSeconds: 5, timeoutSeconds: 3 }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+          volumeMounts:
+            - { name: nginx-conf, mountPath: /etc/nginx/conf.d }
+      volumes:
+        - { name: nginx-conf, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: trip-service }
+spec:
+  selector: { app: trip-service }
+  ports: [{ port: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: trip-service }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: trip-service } }
+  template:
+    metadata: { labels: { app: trip-service, db-client: "true" } }
+    spec:
+      containers:
+        - name: app
+          image: travelmind/trip-service:dev
+          ports: [{ containerPort: 8000 }]
+          envFrom:
+            - configMapRef: { name: trip-service }
+            - secretRef: { name: trip-service }
+          startupProbe: { httpGet: { path: /health/live, port: 8000 }, periodSeconds: 3, failureThreshold: 30 }
+          livenessProbe: { httpGet: { path: /health/live, port: 8000 }, periodSeconds: 15, timeoutSeconds: 3 }
+          readinessProbe: { httpGet: { path: /health/ready, port: 8000 }, periodSeconds: 5, timeoutSeconds: 3 }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { cpu: 500m, memory: 384Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: agent-service }
+spec:
+  selector: { app: agent-service }
+  ports: [{ port: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: agent-service }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: agent-service } }
+  template:
+    metadata: { labels: { app: agent-service, db-client: "true" } }
+    spec:
+      containers:
+        - name: app
+          image: travelmind/agent-service:dev
+          ports: [{ containerPort: 8000 }]
+          envFrom:
+            - configMapRef: { name: agent-service }
+            - secretRef: { name: agent-service }
+          startupProbe: { httpGet: { path: /health/live, port: 8000 }, periodSeconds: 3, failureThreshold: 30 }
+          livenessProbe: { httpGet: { path: /health/live, port: 8000 }, periodSeconds: 15, timeoutSeconds: 3 }
+          readinessProbe: { httpGet: { path: /health/ready, port: 8000 }, periodSeconds: 5, timeoutSeconds: 3 }
+          resources:
+            requests: { cpu: 200m, memory: 384Mi }
+            limits: { cpu: "1", memory: 768Mi }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: travel-data-service }
+spec:
+  selector: { app: travel-data-service }
+  ports: [{ port: 8000 }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: travel-data-service }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: travel-data-service } }
+  template:
+    metadata: { labels: { app: travel-data-service } }
+    spec:
+      containers:
+        - name: app
+          image: travelmind/travel-data-service:dev
+          ports: [{ containerPort: 8000 }]
+          envFrom: [{ secretRef: { name: travel-data-service } }]
+          startupProbe: { httpGet: { path: /health/live, port: 8000 }, periodSeconds: 3, failureThreshold: 30 }
+          livenessProbe: { httpGet: { path: /health/live, port: 8000 }, periodSeconds: 15, timeoutSeconds: 3 }
+          readinessProbe: { httpGet: { path: /health/ready, port: 8000 }, periodSeconds: 5, timeoutSeconds: 3 }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }

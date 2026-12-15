@@ -1,0 +1,18 @@
+# Los Secrets no están aquí: los crea la CLI con valores aleatorios (cli/kube.mjs).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: travelmind
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - migrations.yaml
+  - services.yaml
+  - network.yaml
+configMapGenerator:
+  - name: postgres-init
+    files: [init.sh=postgres-init.sh]
+patches:
+  - path: hardening.yaml
+    target: { kind: Deployment }
+  - path: hardening.yaml
+    target: { kind: Job }
