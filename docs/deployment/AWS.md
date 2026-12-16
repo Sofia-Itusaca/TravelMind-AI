@@ -83,9 +83,10 @@ Cerrar la terminal o apagar el equipo **no** detiene el gasto: solo `cloud stop`
 |---|---|
 | `cloud start` se interrumpe | Repite el comando, o `travelmind cloud stop` para no pagar |
 | AWS rechaza un recurso por el plan gratuito | El motivo aparece en pantalla. Las alternativas son pasar al plan de pago o presentar en K3s |
-| La base no responde al apagar | `travelmind cloud stop --sin-respaldo`, que pierde los datos desde el último respaldo |
+| `cloud stop` no puede respaldar (la base no responde, falta PostgreSQL o falta el clúster) | No elimina nada y sigue cobrando. Repite el comando; si persiste, crea una instantánea del disco `travelmind-datos` en la consola de EC2 con un administrador y, cuando esté completada, `travelmind cloud stop --sin-respaldo`. Sin la instantánea se pierden los datos desde el último respaldo |
+| `cloud start` avisa de «un apagado sin terminar» | Ejecuta `travelmind cloud stop` hasta que diga que está apagado y vuelve a encender |
 | `cloud stop` dice «Quedaron sin borrar, sin costo» | Lo que se cobra ya no existe. Un administrador debe borrar esos recursos en la consola |
 | `cloud stop` no puede borrar `DataVolume` | Con el respaldo ya en S3: `aws ec2 delete-volume --volume-id ID --profile travelmind --region us-east-1`, y repite `cloud stop` |
 | `cloud stop` dice «siguen existiendo y pueden cobrarse» | Bórralos en la consola con un administrador; después, repite el comando hasta que diga que está apagado |
-| No puedes entrar con `travelmind-deployer` y hay algo encendido | La CLI no admite otra identidad. Un administrador debe eliminar la pila `travelmind-app` en la consola de CloudFormation. Se pierden los datos creados desde el último respaldo |
+| No puedes entrar con `travelmind-deployer` y hay algo encendido | La CLI no admite otra identidad. Un administrador puede restablecer su contraseña o su MFA, sin borrar el usuario, y conservar los datos ([procedimiento](EMERGENCIA.md)) |
 | Quieres confirmar que no hay cobros | `travelmind cloud status` y, en la consola, Facturación |

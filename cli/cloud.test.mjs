@@ -38,8 +38,12 @@ function capture(program, args, options = {}) {
   if (line.includes('get-resources')) return ok({ ResourceTagMappingList: line.includes(state.left?.filter) ? [{ ResourceARN: state.left.arn }] : [] });
   if (line.includes('describe-instances')) return ok({ Reservations: [{ Instances: [{ State: { Name: 'running' } }] }] });
   if (line.includes('pg_dump')) return state.dump;
+  if (line.includes('describe-volumes')) return state.volumes;
+  if (line.includes('get pod postgres-0')) return state.pod;
+  if (line.includes('get pv travelmind-data')) return state.disk;
+  if (line.includes('pg_restore -f /dev/null')) return state.whole;
   if (line.includes('pg_restore --list')) return ok('1; 0 1 TABLE DATA trip users trip');
-  if (line.includes('psql')) return ok('5');
+  if (line.includes('psql')) return state.tables;
   return ok();
 }
 function run(program, args) {
@@ -57,6 +61,7 @@ beforeEach(() => {
   state = {
     arn: 'arn:aws:iam::111122223333:user/travelmind-deployer', identity: null, stacks: { 'travelmind-base': 'CREATE_COMPLETE', 'travelmind-app': 'CREATE_COMPLETE' },
     undeletable: [], left: null, cluster: true, dump: ok(), s3: 0, downloaded: 'copia',
+    volumes: ok({ Volumes: [{ VolumeId: 'vol-1' }] }), pod: ok(), disk: ok(), whole: ok(), tables: ok('5'),
   };
 });
 
@@ -116,7 +121,16 @@ test('stop respalda, verifica y solo después elimina; conserva la pila base', a
   assert.deepEqual(Object.keys(state.stacks), ['travelmind-base']);
 });
 
+const NOT_FOUND = error('Error from server (NotFound): not found');
 const failures = {
+  'PostgreSQL no responde': () => (state.tables = error('connection refused')),
+  'no se puede consultar el pod': () => (state.pod = error('Unable to connect to the server')),
+  'falta el pod, pero existe el disco': () => (state.pod = NOT_FOUND),
+  'falta el pod y no se puede consultar el disco': () => Object.assign(state, { pod: NOT_FOUND, disk: error('timeout') }),
+  'el clúster desapareció y la pila llegó a completarse': () => (state.cluster = false),
+  'un borrado a medias dejó el disco sin clúster': () => Object.assign(state, { cluster: false, stacks: { ...state.stacks, 'travelmind-app': 'DELETE_FAILED' } }),
+  'no hay clúster y no se puede consultar el disco': () => Object.assign(state, { cluster: false, volumes: error('timeout') }),
+  'la copia está cortada': () => (state.whole = error('could not read from input file: end of file')),
   'no se puede copiar la base': () => (state.dump = { ...error('sin conexión'), raw: Buffer.alloc(0) }),
   'falla la subida a S3': () => (state.s3 = 1),
   'la copia de S3 está dañada': () => (state.downloaded = 'otra cosa'),
@@ -127,6 +141,25 @@ for (const [name, prepare] of Object.entries(failures))
     await assert.rejects(cloud(['stop', '--yes'], ''), /No se eliminó nada/);
     assert.equal(called('delete-stack'), -1);
   });
+
+for (const [name, prepare] of Object.entries({
+  'la base no tiene tablas': () => (state.tables = ok('0')),
+  'el encendido falló antes de conectar el disco': () => Object.assign(state, { pod: NOT_FOUND, disk: NOT_FOUND }),
+  'un borrado a medias ya eliminó el clúster y el disco': () => Object.assign(state, { cluster: false, volumes: ok({ Volumes: [] }), stacks: { ...state.stacks, 'travelmind-app': 'DELETE_FAILED' } }),
+  'el clúster nunca llegó a crearse': () => Object.assign(state, { cluster: false, stacks: { ...state.stacks, 'travelmind-app': 'ROLLBACK_COMPLETE' } }),
+}))
+  test(`stop elimina sin respaldar si ${name}`, async () => {
+    prepare();
+    await cloud(['stop', '--yes'], '');
+    assert.equal(called('pg_dump'), -1);
+    assert.ok(called('delete-stack') >= 0);
+  });
+
+test('start no borra un apagado sin terminar: exige cloud stop', async () => {
+  state.stacks['travelmind-app'] = 'DELETE_FAILED';
+  await assert.rejects(cloud(['start', '--yes'], ''), /cloud stop/);
+  assert.equal(called('delete-stack'), -1);
+});
 
 test('stop --sin-respaldo elimina aunque la base no responda', async () => {
   state.dump = error('sin conexión');

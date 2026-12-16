@@ -58,7 +58,9 @@ export function backup(kube, file) {
   });
   if (dump.code !== 0 || !dump.raw?.length) fail(`No se pudo respaldar la base de datos:\n${dump.err}`);
   const check = capture('kubectl', [...kube.base, 'exec', '-i', 'postgres-0', '--', 'pg_restore', '--list'], { input: dump.raw });
-  if (check.code !== 0 || !check.out.includes('TABLE DATA trip users')) fail('El respaldo no es válido; no se continúa.');
+  // --list solo lee el índice, que está al principio: una copia cortada lo supera. Esto la lee entera, sin restaurar nada.
+  const whole = capture('kubectl', [...kube.base, 'exec', '-i', 'postgres-0', '--', 'pg_restore', '-f', '/dev/null'], { input: dump.raw });
+  if (check.code !== 0 || !check.out.includes('TABLE DATA trip users') || whole.code !== 0) fail('El respaldo no es válido; no se continúa.');
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, dump.raw, { mode: 0o600 });
   say(`Respaldo verificado: ${file} (${Math.ceil(dump.raw.length / 1024)} KB)`);
