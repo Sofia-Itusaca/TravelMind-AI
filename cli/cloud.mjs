@@ -135,16 +135,18 @@ function pushImages(registry) {
   if (head.code !== 0) fail('Se necesita el repositorio Git para etiquetar las imágenes.');
   const tag = head.out + (git('status', '--porcelain').out ? `-${Date.now().toString(36)}` : '');
   const password = capture('aws', ['ecr', 'get-login-password', '--region', REGION]);
-  if (password.code !== 0) fail(`No se pudo acceder a ECR:\n${password.err}`);
-  const auth = capture('docker', ['login', '--username', 'AWS', '--password-stdin', registry], { input: password.out });
-  if (auth.code !== 0) fail(`Docker no pudo acceder a ECR:\n${auth.err}`);
+  if (password.code !== 0 || !password.out) fail(`No se pudo acceder a ECR:\n${password.err}`);
+  // Sin `docker login`: guardaría el token en el Administrador de credenciales de Windows, que no admite más de 2560 bytes, y el
+  // de ECR puede superarlos. Así solo lo recibe cada `docker push`, y la configuración de Docker no cambia.
+  const auth = Buffer.from(`AWS:${password.out}`).toString('base64');
+  const env = { ...process.env, DOCKER_AUTH_CONFIG: JSON.stringify({ auths: { [registry]: { auth } } }) };
   if (run('docker', ['compose', 'build']).code !== 0) fail('No se pudieron construir las imágenes.');
   for (const name of SERVICES) {
     const published = aws('ecr', 'describe-images', '--repository-name', `travelmind/${name}`, '--image-ids', `imageTag=${tag}`);
     if (published.code === 0) continue;
     const target = `${registry}/travelmind/${name}:${tag}`;
-    if (run('docker', ['tag', `travelmind/${name}:dev`, target]).code || run('docker', ['push', '-q', target]).code)
-      fail(`No se pudo publicar ${name}.`);
+    if (run('docker', ['tag', `travelmind/${name}:dev`, target]).code || run('docker', ['push', '-q', target], { env }).code)
+      fail(`No se pudo publicar ${name}. Si Docker indica que faltan credenciales, actualízalo: se necesita la versión 28.3 o posterior.`);
   }
   return tag;
 }
