@@ -31,6 +31,36 @@ export function validate(f: TripRequest, today: string): Record<string, string> 
   return errors;
 }
 
+function DestinationInfo({ place }: { place?: Place }) {
+  return place ? (
+    <>
+      <h2 className="text-2xl font-bold lg:text-3xl">{place.name}</h2>
+      <p className="mt-1 text-white/85 lg:mt-2 lg:text-lg">{place.summary}.</p>
+      <dl className="mt-3 grid grid-cols-2 gap-4 border-t border-white/25 pt-3 lg:mt-5 lg:pt-4">
+        <div>
+          <dt className="text-sm text-white/80">Región</dt>
+          <dd className="font-semibold">{place.region}</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-white/80">Altitud</dt>
+          <dd className="font-semibold">{place.altitude_m.toLocaleString('es-PE')} m</dd>
+        </div>
+      </dl>
+      {place.altitude_m >= 3000 && (
+        <p className="mt-3 rounded-lg bg-cobalt-deep px-3 py-2 lg:mt-4">Por la altitud, el primer día será suave.</p>
+      )}
+    </>
+  ) : (
+    <>
+      <h2 className="text-xl font-bold lg:text-2xl">12 destinos, de la costa a la selva</h2>
+      <p className="mt-2 text-white/85">
+        El pronóstico del clima está disponible para los próximos 16 días. Si viajas después, te avisaremos que aún no
+        hay datos.
+      </p>
+    </>
+  );
+}
+
 export function NewTripPage() {
   const navigate = useNavigate();
   const expire = useExpire();
@@ -142,6 +172,10 @@ export function NewTripPage() {
                 </select>
               )}
             </Field>
+            {/* En teléfonos y tabletas la ficha va junto al destino; en escritorio, en la columna lateral. */}
+            <div className="rounded-xl bg-cobalt p-4 text-white sm:col-span-2 lg:hidden" aria-live="polite">
+              <DestinationInfo place={chosen} />
+            </div>
             <Field label="Inicio" error={errors.start_date}>
               {(p) => (
                 <input
@@ -261,34 +295,8 @@ export function NewTripPage() {
           </button>
         </div>
 
-        <aside className="rounded-2xl bg-cobalt p-6 text-white lg:sticky lg:top-6" aria-live="polite">
-          {chosen ? (
-            <>
-              <h2 className="text-3xl font-bold">{chosen.name}</h2>
-              <p className="mt-2 text-lg text-white/85">{chosen.summary}.</p>
-              <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-white/25 pt-4">
-                <div>
-                  <dt className="text-sm text-white/80">Región</dt>
-                  <dd className="font-semibold">{chosen.region}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-white/80">Altitud</dt>
-                  <dd className="font-semibold">{chosen.altitude_m.toLocaleString('es-PE')} m</dd>
-                </div>
-              </dl>
-              {chosen.altitude_m >= 3000 && (
-                <p className="mt-4 rounded-lg bg-cobalt-deep px-3 py-2">Por la altitud, el primer día será suave.</p>
-              )}
-            </>
-          ) : (
-            <>
-              <h2 className="text-2xl font-bold">12 destinos, de la costa a la selva</h2>
-              <p className="mt-2 text-white/85">
-                El pronóstico del clima está disponible para los próximos 16 días. Si viajas después, te avisaremos que aún no
-                hay datos.
-              </p>
-            </>
-          )}
+        <aside className="sticky top-6 hidden rounded-2xl bg-cobalt p-6 text-white lg:block" aria-live="polite">
+          <DestinationInfo place={chosen} />
         </aside>
       </div>
     </form>

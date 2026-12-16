@@ -12,7 +12,8 @@ comando, resultados y fallas.
 | Integración | Pytest y PostgreSQL en contenedor | Repositorios, migraciones, cuota concurrente, sesiones |
 | API y contratos | Schemathesis y Pytest | Respuestas conformes a OpenAPI; compatibilidad entre servicios |
 | Agentes y orquestación | Pytest con LLM simulado | Rutas del grafo, paralelismo, reintentos, límites, fallas parciales |
-| E2E | Playwright | Recorridos completos en navegador, en escritorio y a 360 px |
+| E2E | Playwright | Recorridos completos en navegador, en escritorio, teléfonos y tabletas emulados |
+| Android | Emulador oficial y Chrome, a mano | Lo que Chromium no reproduce: teclado, selector de fechas, red y giro |
 | Accesibilidad | axe con Playwright | Pantallas principales |
 | Rendimiento | k6 | RNF-01, con LLM simulado |
 | Regresión | Toda la batería anterior | Cada cambio; cada defecto corregido añade una prueba |
@@ -42,6 +43,14 @@ Open-Meteo se simula con respuestas reales grabadas. Una prueba aparte verifica 
 | E2E-06 | Falla y reintento | CA-02.5 |
 | E2E-07 | Un usuario intenta abrir el viaje de otro | CA-06.2 |
 | E2E-08 | Cierre de sesión | CA-06.1, CA-06.3 |
+| E2E-09 | Recorrido táctil en siete tamaños de teléfono y tableta | RNF-10 |
+| E2E-10 | Volver arriba al cambiar de página en el historial | RNF-10 |
+
+### Android
+
+Se prueba en un emulador con Android 16, que llega a la laptop mediante `10.0.2.2`. La aplicación se levanta como un proyecto
+de Compose aparte, con otra base de datos, para no tocar los datos habituales. Una escritura solo se aprueba si coinciden la
+captura, el código HTTP y la fila en PostgreSQL. Estado actual: [evidencias](../images/android/README.md).
 
 ## 4. Criterios de salida
 
