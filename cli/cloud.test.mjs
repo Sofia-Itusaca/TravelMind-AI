@@ -16,7 +16,7 @@ const error = (err) => ({ code: 1, out: '', err });
 function capture(program, args, options = {}) {
   const line = [program, ...args].join(' ');
   calls.push(line);
-  if (line.includes('get-caller-identity')) return ok({ Arn: state.arn, Account: '111122223333' });
+  if (line.includes('get-caller-identity')) return state.identity ?? ok({ Arn: state.arn, Account: '111122223333' });
   if (line.includes('describe-stacks')) {
     const status = state.stacks[args[args.indexOf('--stack-name') + 1]];
     return status
@@ -55,16 +55,59 @@ const called = (text) => calls.findIndex((c) => c.includes(text));
 beforeEach(() => {
   calls = [];
   state = {
-    arn: 'arn:aws:iam::111122223333:user/ana', stacks: { 'travelmind-base': 'CREATE_COMPLETE', 'travelmind-app': 'CREATE_COMPLETE' },
+    arn: 'arn:aws:iam::111122223333:user/travelmind-deployer', identity: null, stacks: { 'travelmind-base': 'CREATE_COMPLETE', 'travelmind-app': 'CREATE_COMPLETE' },
     undeletable: [], left: null, cluster: true, dump: ok(), s3: 0, downloaded: 'copia',
   };
 });
 
-test('rechaza la cuenta root sin consultar ni crear nada más', async () => {
-  state.arn = 'arn:aws:iam::111122223333:root';
-  for (const command of ['start', 'stop', 'status']) await assert.rejects(cloud([command, '--yes'], ''), /root/);
+// --- Identidad: solo travelmind-deployer ---
+const COMMANDS = ['start', 'stop', 'status', 'logs'];
+/** Los cuatro comandos se detienen tras la comprobación: una consulta de identidad cada uno y nada más. */
+async function assertBlocked(message) {
+  for (const command of COMMANDS) await assert.rejects(cloud([command, ...(command === 'logs' ? [] : ['--yes'])], ''), message);
+  assert.equal(calls.length, COMMANDS.length);
   assert.ok(calls.every((c) => c.includes('get-caller-identity')));
+}
+
+test('acepta el usuario travelmind-deployer', async () => {
+  await cloud(['status'], '');
+  assert.ok(called('get-caller-identity') === 0 && called('describe-stacks') > 0);
 });
+
+const ARN = 'arn:aws:iam::111122223333';
+const strangers = {
+  'la cuenta root': `${ARN}:root`,
+  'otro usuario de IAM': `${ARN}:user/ana`,
+  'un usuario cuyo nombre empieza igual': `${ARN}:user/travelmind-deployer-2`,
+  'un usuario cuyo nombre termina igual': `${ARN}:user/otro-travelmind-deployer`,
+  'un usuario que solo difiere en mayúsculas': `${ARN}:user/Travelmind-Deployer`,
+  'un usuario con el mismo nombre en otra ruta': `${ARN}:user/equipo/travelmind-deployer`,
+  'un rol con el mismo nombre': `${ARN}:role/travelmind-deployer`,
+  'un rol asumido con el mismo nombre': 'arn:aws:sts::111122223333:assumed-role/travelmind-deployer/travelmind-deployer',
+  'otro rol cuya sesión lleva el mismo nombre': 'arn:aws:sts::111122223333:assumed-role/Admin/travelmind-deployer',
+  'una sesión federada con el mismo nombre': 'arn:aws:sts::111122223333:federated-user/travelmind-deployer',
+  'un ARN de una cuenta distinta de la informada': 'arn:aws:iam::999999999999:user/travelmind-deployer',
+};
+for (const [name, arn] of Object.entries(strangers))
+  test(`rechaza ${name} sin consultar ni crear nada más`, async () => {
+    state.arn = arn;
+    await assertBlocked(/Solo se admite el usuario de IAM travelmind-deployer/);
+  });
+
+const unverifiable = {
+  'la sesión caducó': [error('ExpiredToken'), /No hay una sesión de AWS válida/],
+  'la respuesta está vacía': [ok(''), /No se pudo verificar la identidad/],
+  'la respuesta no es JSON': [ok('<html>'), /No se pudo verificar la identidad/],
+  'la respuesta es null': [ok('null'), /No se pudo verificar la identidad/],
+  'falta el ARN': [ok({ Account: '111122223333' }), /No se pudo verificar la identidad/],
+  'falta la cuenta': [ok({ Arn: `${ARN}:user/travelmind-deployer` }), /No se pudo verificar la identidad/],
+};
+for (const [name, [reply, message]] of Object.entries(unverifiable))
+  test(`se detiene sin hacer nada si ${name}`, async () => {
+    state.identity = reply;
+    await assertBlocked(message);
+  });
+
 
 test('stop respalda, verifica y solo después elimina; conserva la pila base', async () => {
   await cloud(['stop', '--yes'], '');

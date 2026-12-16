@@ -11,6 +11,7 @@ const REGION = 'us-east-1';
 const BASE = 'travelmind-base';
 const APP = 'travelmind-app';
 const CLUSTER = 'travelmind';
+const DEPLOYER = 'travelmind-deployer';
 const BACKUP_KEY = 'travelmind.dump';
 const KUBECONFIG = join(STATE, 'kubeconfig-eks');
 const BACKUP = join(STATE, 'backups', 'eks.dump');
@@ -25,6 +26,21 @@ function must(message, ...args) {
   return result.out ? JSON.parse(result.out) : null;
 }
 
+/** Única identidad admitida: el usuario de IAM exacto. Cualquier otra, o una respuesta que no se entienda, detiene la operación. */
+function checkIdentity(profile, out) {
+  let who;
+  try {
+    who = JSON.parse(out);
+  } catch {
+    // Se trata abajo como identidad no verificada.
+  }
+  if (typeof who?.Arn !== 'string' || !/^\d{12}$/.test(who.Account))
+    fail('No se pudo verificar la identidad de AWS. No se hizo ninguna operación.');
+  if (who.Arn !== `arn:aws:iam::${who.Account}:user/${DEPLOYER}`)
+    fail(`El perfil "${profile}" usa "${who.Arn.split(':').pop()}". Solo se admite el usuario de IAM ${DEPLOYER}.\nNo se hizo ninguna operación. Sigue docs/deployment/AWS.md.`);
+  return who.Account;
+}
+
 function login(profile) {
   process.env.AWS_PROFILE = profile; // también lo usa kubectl para autenticarse
   process.env.AWS_PAGER = '';
@@ -32,10 +48,8 @@ function login(profile) {
   const who = aws('sts', 'get-caller-identity');
   if (who.code !== 0)
     fail(`No hay una sesión de AWS válida con el perfil "${profile}".\nInicia sesión: aws login --profile ${profile} --region ${REGION}\n\n${who.err}`);
-  const { Arn, Account } = JSON.parse(who.out);
-  if (Arn.endsWith(':root'))
-    fail(`El perfil "${profile}" usa la cuenta root. Por seguridad no se despliega con ella.\nCrea un usuario de IAM propio y sigue docs/deployment/AWS.md.`);
-  say(`AWS: ${Arn.split('/').pop()}, cuenta terminada en ${Account.slice(-4)}, región ${REGION}`);
+  const Account = checkIdentity(profile, who.out);
+  say(`AWS: ${DEPLOYER}, cuenta terminada en ${Account.slice(-4)}, región ${REGION}`);
 }
 
 function stack(name) {
