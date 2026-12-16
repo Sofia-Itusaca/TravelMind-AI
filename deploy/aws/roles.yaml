@@ -1,0 +1,54 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: TravelMind AI - roles de EKS. Se despliega una sola vez, con un administrador. No genera costo.
+
+# travelmind-deployer solo puede entregarlos a EKS: no puede crearlos, modificarlos ni cambiar quien los asume.
+
+Resources:
+  ClusterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: travelmind-eks-cluster
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: eks.amazonaws.com }, Action: "sts:AssumeRole" }]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEKSClusterPolicy"]
+  NodeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: travelmind-eks-node
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEKSWorkerNodePolicy"
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEKS_CNI_Policy"
+  StorageRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: travelmind-ebs-csi
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: pods.eks.amazonaws.com }, Action: ["sts:AssumeRole", "sts:TagSession"] }]
+      Policies:
+        # La politica administrada permite copiar cualquier disco de la cuenta. Aqui solo se conecta un disco existente.
+        - PolicyName: conectar-disco-de-travelmind
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ec2:DescribeAvailabilityZones
+                  - ec2:DescribeInstances
+                  - ec2:DescribeInstanceTypes
+                  - ec2:DescribeTags
+                  - ec2:DescribeVolumes
+                  - ec2:DescribeVolumesModifications
+                  - ec2:DescribeVolumeStatus
+                Resource: "*"
+              - Effect: Allow
+                Action: [ec2:AttachVolume, ec2:DetachVolume]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:ec2:us-east-1:${AWS::AccountId}:volume/*"
+                  - !Sub "arn:${AWS::Partition}:ec2:us-east-1:${AWS::AccountId}:instance/*"
+                Condition: { StringEquals: { "aws:ResourceTag/project": travelmind } }

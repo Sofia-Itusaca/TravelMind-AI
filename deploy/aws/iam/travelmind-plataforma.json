@@ -1,0 +1,340 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Pilas",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:CreateChangeSet",
+        "cloudformation:DeleteStack",
+        "cloudformation:DescribeChangeSet",
+        "cloudformation:DescribeEvents",
+        "cloudformation:DescribeStackEvents",
+        "cloudformation:DescribeStacks",
+        "cloudformation:ExecuteChangeSet",
+        "cloudformation:TagResource"
+      ],
+      "Resource": [
+        "arn:aws:cloudformation:us-east-1:__ACCOUNT_ID__:stack/travelmind-app/*",
+        "arn:aws:cloudformation:us-east-1:__ACCOUNT_ID__:stack/travelmind-base/*",
+        "arn:aws:cloudformation:us-east-1:__ACCOUNT_ID__:changeSet/awscli-*"
+      ]
+    },
+    {
+      "Sid": "Globales",
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:GetTemplateSummary",
+        "ecr:GetAuthorizationToken"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Sid": "Imagenes",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:CompleteLayerUpload",
+        "ecr:CreateRepository",
+        "ecr:DeleteRepository",
+        "ecr:DescribeImages",
+        "ecr:DescribeRepositories",
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:GetLifecyclePolicy",
+        "ecr:GetRepositoryPolicy",
+        "ecr:InitiateLayerUpload",
+        "ecr:ListTagsForResource",
+        "ecr:PutImage*",
+        "ecr:PutLifecyclePolicy",
+        "ecr:TagResource",
+        "ecr:UploadLayerPart"
+      ],
+      "Resource": "arn:aws:ecr:us-east-1:__ACCOUNT_ID__:repository/travelmind/*"
+    },
+    {
+      "Sid": "CrearCubo",
+      "Effect": "Allow",
+      "Action": [
+        "s3:CreateBucket"
+      ],
+      "Resource": "arn:aws:s3:::travelmind-base-backups-*"
+    },
+    {
+      "Sid": "Cubo",
+      "Effect": "Allow",
+      "Action": [
+        "s3:DeleteBucket",
+        "s3:DeleteBucketPolicy",
+        "s3:GetBucket*",
+        "s3:Get*Configuration",
+        "s3:ListBucket",
+        "s3:ListTagsForResource",
+        "s3:PutBucketPolicy",
+        "s3:PutBucketPublicAccessBlock",
+        "s3:PutBucketTagging",
+        "s3:PutBucketVersioning",
+        "s3:PutEncryptionConfiguration",
+        "s3:PutLifecycleConfiguration",
+        "s3:TagResource"
+      ],
+      "Resource": "arn:aws:s3:::travelmind-base-backups-*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceAccount": "__ACCOUNT_ID__"
+        }
+      }
+    },
+    {
+      "Sid": "Respaldo",
+      "Effect": "Allow",
+      "Action": [
+        "s3:AbortMultipartUpload",
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::travelmind-base-backups-*/travelmind.dump",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceAccount": "__ACCOUNT_ID__"
+        }
+      }
+    },
+    {
+      "Sid": "AvisoDeGasto",
+      "Effect": "Allow",
+      "Action": [
+        "budgets:ListTagsForResource",
+        "budgets:ModifyBudget",
+        "budgets:TagResource",
+        "budgets:ViewBudget"
+      ],
+      "Resource": "arn:aws:budgets::__ACCOUNT_ID__:budget/travelmind"
+    },
+    {
+      "Sid": "LeerFacturacion",
+      "Effect": "Allow",
+      "Action": [
+        "billing:GetBillingViewData"
+      ],
+      "Resource": "arn:aws:billing::__ACCOUNT_ID__:billingview/primary"
+    },
+    {
+      "Sid": "CrearCluster",
+      "Effect": "Allow",
+      "Action": [
+        "eks:CreateCluster"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "travelmind",
+          "aws:RequestedRegion": "us-east-1",
+          "eks:supportType": "STANDARD"
+        }
+      }
+    },
+    {
+      "Sid": "CrearNodos",
+      "Effect": "Allow",
+      "Action": [
+        "eks:CreateNodegroup"
+      ],
+      "Resource": "arn:aws:eks:us-east-1:__ACCOUNT_ID__:cluster/travelmind",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "CicloDeVida",
+      "Effect": "Allow",
+      "Action": [
+        "eks:CreateAccessEntry",
+        "eks:CreateAddon",
+        "eks:CreatePodIdentityAssociation",
+        "eks:DeleteAddon",
+        "eks:DeleteCluster",
+        "eks:DeleteNodegroup",
+        "eks:DeletePodIdentityAssociation",
+        "eks:Describe*",
+        "eks:ListUpdates",
+        "eks:TagResource",
+        "eks:UpdateAddon",
+        "eks:UpdateNodegroupConfig",
+        "eks:UpdateNodegroupVersion",
+        "eks:UpdatePodIdentityAssociation"
+      ],
+      "Resource": [
+        "arn:aws:eks:us-east-1:__ACCOUNT_ID__:cluster/travelmind",
+        "arn:aws:eks:us-east-1:__ACCOUNT_ID__:addon/travelmind/*",
+        "arn:aws:eks:us-east-1:__ACCOUNT_ID__:nodegroup/travelmind/*",
+        "arn:aws:eks:us-east-1:__ACCOUNT_ID__:podidentityassociation/travelmind/*"
+      ]
+    },
+    {
+      "Sid": "CrearCloudFront",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:CreateDistribution",
+        "cloudfront:CreateVpcOrigin"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "EtiquetarCloudFront",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:TagResource"
+      ],
+      "Resource": [
+        "arn:aws:cloudfront::__ACCOUNT_ID__:distribution/*",
+        "arn:aws:cloudfront::__ACCOUNT_ID__:vpcorigin/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "travelmind"
+        },
+        "StringEqualsIfExists": {
+          "aws:ResourceTag/project": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "GestionarCloudFront",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:DeleteDistribution",
+        "cloudfront:DeleteVpcOrigin",
+        "cloudfront:GetDistribution*",
+        "cloudfront:GetVpcOrigin",
+        "cloudfront:ListTagsForResource",
+        "cloudfront:UpdateDistribution",
+        "cloudfront:UpdateVpcOrigin"
+      ],
+      "Resource": [
+        "arn:aws:cloudfront::__ACCOUNT_ID__:distribution/*",
+        "arn:aws:cloudfront::__ACCOUNT_ID__:vpcorigin/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "LeerRoles",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole",
+        "iam:ListAttachedRolePolicies"
+      ],
+      "Resource": [
+        "arn:aws:iam::__ACCOUNT_ID__:role/travelmind-eks-cluster",
+        "arn:aws:iam::__ACCOUNT_ID__:role/travelmind-eks-node",
+        "arn:aws:iam::__ACCOUNT_ID__:role/travelmind-ebs-csi",
+        "arn:aws:iam::__ACCOUNT_ID__:role/aws-service-role/eks*"
+      ]
+    },
+    {
+      "Sid": "RolCluster",
+      "Effect": "Allow",
+      "Action": [
+        "iam:PassRole"
+      ],
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/travelmind-eks-cluster",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "eks.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "RolNodo",
+      "Effect": "Allow",
+      "Action": [
+        "iam:PassRole"
+      ],
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/travelmind-eks-node",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": [
+            "eks.amazonaws.com",
+            "ec2.amazonaws.com"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "RolDisco",
+      "Effect": "Allow",
+      "Action": [
+        "iam:PassRole"
+      ],
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/travelmind-ebs-csi",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": [
+            "eks.amazonaws.com",
+            "pods.eks.amazonaws.com"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "RolesDeServicio",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateServiceLinkedRole"
+      ],
+      "Resource": "arn:aws:iam::__ACCOUNT_ID__:role/aws-service-role/*",
+      "Condition": {
+        "StringEquals": {
+          "iam:AWSServiceName": [
+            "eks.amazonaws.com",
+            "eks-nodegroup.amazonaws.com",
+            "elasticloadbalancing.amazonaws.com",
+            "autoscaling.amazonaws.com",
+            "vpcorigin.cloudfront.amazonaws.com"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "ProtegerCreditos",
+      "Effect": "Deny",
+      "Action": [
+        "organizations:*",
+        "controltower:*",
+        "sso:CreateInstance",
+        "freetier:UpgradeAccountPlan"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "EtiquetaFija",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestTag/project": "travelmind"
+        },
+        "Null": {
+          "aws:RequestTag/project": "false"
+        }
+      }
+    }
+  ]
+}

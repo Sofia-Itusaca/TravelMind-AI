@@ -1,0 +1,307 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "Lectura",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:DescribeAvailabilityZones",
+        "ec2:DescribeInstances",
+        "ec2:DescribeInternetGateways",
+        "ec2:DescribeLaunchTemplate*",
+        "ec2:DescribeManagedPrefixLists",
+        "ec2:DescribeNetworkAcls",
+        "ec2:DescribeNetworkInterfaces",
+        "ec2:DescribeRouteTables",
+        "ec2:DescribeSecurityGroup*",
+        "ec2:DescribeSubnets",
+        "ec2:DescribeTags",
+        "ec2:DescribeVolume*",
+        "ec2:DescribeVpc*",
+        "ec2:DescribeVpnGateways",
+        "ec2:DescribeKeyPairs",
+        "ec2:DescribeSnapshots",
+        "ec2:GetSecurityGroupsForVpc",
+        "ec2:ValidateSecurityGroupQuotasForInterface",
+        "elasticloadbalancing:Describe*",
+        "tag:GetResources"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "us-east-1"
+        }
+      }
+    },
+    {
+      "Sid": "CrearVpc",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateVpc"
+      ],
+      "Resource": "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:vpc/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "CrearConEtiqueta",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateSubnet",
+        "ec2:CreateInternetGateway",
+        "ec2:CreateRouteTable",
+        "ec2:CreateSecurityGroup",
+        "ec2:CreateLaunchTemplate",
+        "ec2:CreateVolume"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:subnet/*",
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:internet-gateway/*",
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:route-table/*",
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:security-group/*",
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:launch-template/*",
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:volume/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "UsarRedPropia",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateSubnet",
+        "ec2:CreateRouteTable",
+        "ec2:CreateSecurityGroup",
+        "ec2:RunInstances"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:vpc/*",
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:subnet/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "EtiquetarAlCrear",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateTags"
+      ],
+      "Resource": "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:*/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "travelmind",
+          "ec2:CreateAction": [
+            "CreateVpc",
+            "CreateSubnet",
+            "CreateInternetGateway",
+            "CreateRouteTable",
+            "CreateSecurityGroup",
+            "CreateLaunchTemplate",
+            "CreateVolume",
+            "AuthorizeSecurityGroupIngress",
+            "AuthorizeSecurityGroupEgress"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "EtiquetarNodo",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:CreateTags"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:instance/*",
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:volume/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "travelmind",
+          "ec2:CreateAction": "RunInstances"
+        }
+      }
+    },
+    {
+      "Sid": "GestionarLoPropio",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:AssociateRouteTable",
+        "ec2:AttachInternetGateway",
+        "ec2:AuthorizeSecurityGroup*",
+        "ec2:CreateLaunchTemplateVersion",
+        "ec2:CreateRoute",
+        "ec2:DeleteInternetGateway",
+        "ec2:DeleteLaunchTemplate",
+        "ec2:DeleteRoute",
+        "ec2:DeleteRouteTable",
+        "ec2:DeleteSecurityGroup",
+        "ec2:DeleteSubnet",
+        "ec2:DeleteVolume",
+        "ec2:DeleteVpc",
+        "ec2:DetachInternetGateway",
+        "ec2:DisassociateRouteTable",
+        "ec2:ModifySubnetAttribute",
+        "ec2:ModifyVpcAttribute",
+        "ec2:ReplaceRoute",
+        "ec2:RevokeSecurityGroup*",
+        "ec2:UpdateSecurityGroupRuleDescriptionsIngress"
+      ],
+      "Resource": "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:*/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "CrearReglas",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:AuthorizeSecurityGroup*"
+      ],
+      "Resource": "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:security-group-rule/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "GrupoDelCluster",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:AuthorizeSecurityGroupIngress",
+        "ec2:RevokeSecurityGroupIngress",
+        "ec2:UpdateSecurityGroupRuleDescriptionsIngress",
+        "ec2:RunInstances"
+      ],
+      "Resource": "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:security-group/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/aws:eks:cluster-name": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "NodoEtiquetado",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:RunInstances"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:instance/*",
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:volume/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "travelmind"
+        },
+        "StringEqualsIfExists": {
+          "ec2:InstanceType": "m7i-flex.large"
+        }
+      }
+    },
+    {
+      "Sid": "NodoDesdePlantilla",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:RunInstances"
+      ],
+      "Resource": [
+        "arn:aws:ec2:us-east-1::image/*",
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:network-interface/*",
+        "arn:aws:ec2:us-east-1:__ACCOUNT_ID__:launch-template/*"
+      ]
+    },
+    {
+      "Sid": "CrearBalanceador",
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:CreateLoadBalancer",
+        "elasticloadbalancing:CreateTargetGroup"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:__ACCOUNT_ID__:loadbalancer/net/*",
+        "arn:aws:elasticloadbalancing:us-east-1:__ACCOUNT_ID__:targetgroup/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "CrearEscucha",
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:CreateListener"
+      ],
+      "Resource": "arn:aws:elasticloadbalancing:us-east-1:__ACCOUNT_ID__:loadbalancer/net/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/project": "travelmind",
+          "aws:ResourceTag/project": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "EtiquetarELB",
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:AddTags"
+      ],
+      "Resource": [
+        "arn:aws:elasticloadbalancing:us-east-1:__ACCOUNT_ID__:loadbalancer/net/*",
+        "arn:aws:elasticloadbalancing:us-east-1:__ACCOUNT_ID__:targetgroup/*",
+        "arn:aws:elasticloadbalancing:us-east-1:__ACCOUNT_ID__:listener/net/*"
+      ],
+      "Condition": {
+        "StringLike": {
+          "elasticloadbalancing:CreateAction": "Create*"
+        }
+      }
+    },
+    {
+      "Sid": "GestionarBalanceador",
+      "Effect": "Allow",
+      "Action": [
+        "elasticloadbalancing:DeleteListener",
+        "elasticloadbalancing:DeleteLoadBalancer",
+        "elasticloadbalancing:DeleteTargetGroup",
+        "elasticloadbalancing:ModifyListener*",
+        "elasticloadbalancing:ModifyLoadBalancerAttributes",
+        "elasticloadbalancing:ModifyTargetGroup*",
+        "elasticloadbalancing:SetSecurityGroups"
+      ],
+      "Resource": "arn:aws:elasticloadbalancing:us-east-1:__ACCOUNT_ID__:*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/project": "travelmind"
+        }
+      }
+    },
+    {
+      "Sid": "ConectarNodos",
+      "Effect": "Allow",
+      "Action": [
+        "autoscaling:AttachLoadBalancerTargetGroups"
+      ],
+      "Resource": "arn:aws:autoscaling:us-east-1:__ACCOUNT_ID__:autoScalingGroup:*:autoScalingGroupName/eks-*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceTag/eks:cluster-name": "travelmind"
+        }
+      }
+    }
+  ]
+}

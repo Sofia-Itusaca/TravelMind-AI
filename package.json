@@ -11,6 +11,6 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --experimental-test-module-mocks --no-warnings --test cli/cloud.test.mjs"
+    "test": "node --experimental-test-module-mocks --no-warnings --test cli/cloud.test.mjs cli/acceso.test.mjs cli/etiquetas.test.mjs"
   }
 }
