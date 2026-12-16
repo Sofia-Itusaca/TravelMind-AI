@@ -46,7 +46,7 @@ cambiaron por Alpine actualizado y el nuevo análisis no encontró ninguna.
 | El límite de intentos vive en memoria | Es por réplica; hay una sola |
 | El límite es por cuenta: quien conozca un correo puede impedir el acceso a su dueño durante 15 minutos | No da acceso ni expone datos. Por decidir si se añade un límite por IP |
 | API de EKS accesible desde Internet | Exige credenciales de IAM; la dirección doméstica cambia |
-| `AdministratorAccess` para el usuario que despliega | Con MFA y sin claves permanentes. Puede acotarse después |
+| Permisos del usuario que despliega que AWS no permite acotar | Detallados en [IAM-PERMISOS.md](IAM-PERMISOS.md) |
 
 ## Pendiente
 
