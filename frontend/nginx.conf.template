@@ -19,6 +19,7 @@ server {
   client_body_timeout 10s;
   client_header_timeout 10s;
   gzip on;
+  gzip_comp_level 6; # el nivel 1, por defecto, añade un 15 % al JavaScript
   gzip_proxied any; # CloudFront añade Via, y sin esto Nginx no comprime
   gzip_types text/css application/javascript image/svg+xml;
 

@@ -30,12 +30,15 @@ export function AuthPage({ onAuth }: { onAuth: (user: User) => void }) {
 
   const fields = error?.fields ?? {};
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
-      <section className="relative isolate flex flex-col justify-between gap-10 overflow-hidden bg-cobalt px-6 py-8 text-white sm:px-12 lg:py-12">
+    <div className="grid min-h-dvh grid-rows-[auto_1fr] sm:max-md:landscape:grid-cols-2 sm:max-md:landscape:grid-rows-1 md:grid-cols-2 md:grid-rows-1 lg:grid-cols-[1.1fr_1fr]">
+      <section className="relative isolate flex flex-col justify-between gap-4 overflow-hidden bg-cobalt px-6 py-6 text-white md:gap-10 md:px-8 md:py-8 lg:px-12 lg:py-12 short:gap-3 short:py-5">
         <p className="font-display text-xl font-bold">TravelMind AI</p>
-        <div className="pb-24 sm:pb-36 lg:pb-56">
-          <h1 className="max-w-lg text-4xl leading-[1.05] font-bold sm:text-6xl">Tu viaje por el Perú, día por día</h1>
-          <p className="mt-5 max-w-md text-lg text-white/85">
+        {/* El espacio inferior cubre la altura del paisaje para que no tape el texto. */}
+        <div className="pb-[calc(32.5vw-1rem)] md:pb-40 lg:pb-56 short:pb-[calc(17.1vw-1rem)]">
+          <h1 className="max-w-lg text-3xl leading-[1.05] font-bold md:text-4xl lg:text-6xl short:text-3xl">
+            Tu viaje por el Perú, día por día
+          </h1>
+          <p className="mt-3 max-w-md text-white/85 lg:mt-5 lg:text-lg short:mt-2">
             Elige un destino, fechas y presupuesto. Recibe un itinerario con el clima previsto y el costo estimado.
           </p>
         </div>
@@ -43,7 +46,7 @@ export function AuthPage({ onAuth }: { onAuth: (user: User) => void }) {
           aria-hidden="true"
           viewBox="0 0 800 260"
           preserveAspectRatio="xMidYMax slice"
-          className="absolute inset-x-0 bottom-0 -z-10 h-40 w-full sm:h-64"
+          className="absolute inset-x-0 bottom-0 -z-10 h-[32.5vw] w-full md:h-44 lg:h-64 short:h-[17.1vw]"
         >
           <circle cx="610" cy="70" r="38" fill="#f5b81c" />
           <path d="M0 190 130 80l70 60 110-120 130 150 90-70 120 100 150-90v150H0z" fill="#3148b8" />
@@ -53,7 +56,7 @@ export function AuthPage({ onAuth }: { onAuth: (user: User) => void }) {
         </svg>
       </section>
 
-      <main className="flex items-center bg-white px-6 py-10 sm:px-12">
+      <main className="flex items-start bg-white px-6 py-8 md:items-center md:px-8 md:py-10 lg:px-12 short:py-5">
         <form onSubmit={submit} noValidate className="mx-auto w-full max-w-sm space-y-5" key={mode}>
           <h2 className="text-2xl font-bold">{isNew ? 'Crea tu cuenta' : 'Inicia sesión'}</h2>
           {error && error.message && Object.keys(fields).length === 0 && <Notice tone="error">{error.message}</Notice>}

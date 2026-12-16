@@ -76,11 +76,11 @@ export function HistoryPage() {
       )}
 
       {pages > 1 && (
-        <nav aria-label="Páginas" className="mt-6 flex items-center justify-center gap-4">
+        <nav aria-label="Páginas" className="mt-6 grid grid-cols-2 items-center gap-3 sm:flex sm:justify-center sm:gap-4">
           <button type="button" className="btn-quiet" disabled={page <= 1} onClick={() => setParams({ pagina: String(page - 1) })}>
             Anterior
           </button>
-          <span>
+          <span className="order-first col-span-2 text-center sm:order-none">
             Página {page} de {pages}
           </span>
           <button type="button" className="btn-quiet" disabled={page >= pages} onClick={() => setParams({ pagina: String(page + 1) })}>

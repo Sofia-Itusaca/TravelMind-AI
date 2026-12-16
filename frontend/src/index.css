@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* Pantallas muy bajas: un teléfono en horizontal. */
+@custom-variant short (@media (max-height: 30rem));
+
 @theme {
   --font-sans: 'Figtree Variable', system-ui, sans-serif;
   --font-display: 'Bricolage Grotesque Variable', 'Figtree Variable', sans-serif;

@@ -14,6 +14,13 @@ const CATEGORY: [Category, string, string][] = [
   ['food', 'Alimentación', 'bg-sun'],
   ['activities', 'Actividades', 'bg-leaf'],
 ];
+/** Atajos para teléfonos, donde el plan ocupa una sola columna muy larga. */
+const SECTIONS = [
+  ['itinerario', 'Itinerario'],
+  ['presupuesto', 'Presupuesto'],
+  ['clima', 'Clima'],
+  ['recomendaciones', 'Consejos'],
+];
 const SOURCE: Record<string, string> = {
   clima: 'Según el clima',
   presupuesto: 'Según el presupuesto',
@@ -26,9 +33,9 @@ export function BudgetSection({ budget }: { budget: Budget }) {
   const available = Number(budget.available);
   const scale = Math.max(total, available);
   return (
-    <section aria-labelledby="presupuesto" className="card p-5 sm:p-7">
+    <section aria-labelledby="presupuesto" className="card p-5 lg:p-7">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="presupuesto" className="text-2xl font-bold">
+        <h2 id="presupuesto" className="scroll-mt-18 text-2xl font-bold">
           Presupuesto estimado
         </h2>
         <BudgetTag value={budget.status} />
@@ -93,8 +100,8 @@ export function BudgetSection({ budget }: { budget: Budget }) {
 
 export function WeatherSection({ weather }: { weather: Weather | null }) {
   return (
-    <section aria-labelledby="clima" className="card p-5 sm:p-7">
-      <h2 id="clima" className="text-2xl font-bold">
+    <section aria-labelledby="clima" className="card p-5 lg:p-7">
+      <h2 id="clima" className="scroll-mt-18 text-2xl font-bold">
         Clima
       </h2>
       {!weather ? (
@@ -159,9 +166,20 @@ export function PlanView({ plan }: { plan: Plan }) {
       ))}
       <p className="max-w-3xl text-xl text-pretty">{plan.overview}</p>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[1.35fr_1fr]">
-        <section aria-labelledby="itinerario" className="card p-5 sm:p-7">
-          <h2 id="itinerario" className="text-2xl font-bold">
+      <nav
+        aria-label="Secciones del plan"
+        className="sticky top-0 z-10 -mx-4 flex justify-between border-y border-line bg-white px-2 md:hidden short:static"
+      >
+        {SECTIONS.filter(([id]) => id !== 'recomendaciones' || plan.recommendations.length > 0).map(([id, name]) => (
+          <a key={id} href={`#${id}`} className="inline-flex min-h-11 items-center px-1.5 text-sm font-semibold text-cobalt">
+            {name}
+          </a>
+        ))}
+      </nav>
+
+      <div className="grid items-start gap-6 md:grid-cols-[1.35fr_1fr]">
+        <section aria-labelledby="itinerario" className="card p-5 lg:p-7">
+          <h2 id="itinerario" className="scroll-mt-18 text-2xl font-bold">
             Itinerario
           </h2>
           <ol className="mt-5 space-y-8">
@@ -204,8 +222,8 @@ export function PlanView({ plan }: { plan: Plan }) {
           <BudgetSection budget={plan.budget} />
           <WeatherSection weather={plan.weather} />
           {plan.recommendations.length > 0 && (
-            <section aria-labelledby="recomendaciones" className="card p-5 sm:p-7">
-              <h2 id="recomendaciones" className="text-2xl font-bold">
+            <section aria-labelledby="recomendaciones" className="card p-5 lg:p-7">
+              <h2 id="recomendaciones" className="scroll-mt-18 text-2xl font-bold">
                 Recomendaciones
               </h2>
               <ul className="mt-3 divide-y divide-line">

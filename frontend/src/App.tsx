@@ -23,7 +23,7 @@ export function useExpire() {
 
 function Brand() {
   return (
-    <Link to="/" className="flex items-center gap-2.5 font-display text-xl font-bold">
+    <Link to="/" className="flex min-h-11 items-center gap-2.5 font-display text-lg font-bold sm:text-xl">
       <img src="/icon.svg" alt="" className="size-8" />
       TravelMind AI
     </Link>
@@ -35,7 +35,7 @@ function Layout({ user, onLogout }: { user: User; onLogout: () => void }) {
   useEffect(() => {
     // Con llaves: en Chrome scrollTo devuelve una promesa, que React tomaría como función de limpieza.
     window.scrollTo(0, 0);
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
   const link = ({ isActive }: { isActive: boolean }) =>
     `inline-flex min-h-11 items-center rounded-lg px-3 font-semibold ${isActive ? 'bg-cobalt-soft text-cobalt-deep' : 'text-muted hover:text-ink'}`;
   return (
@@ -44,7 +44,7 @@ function Layout({ user, onLogout }: { user: User; onLogout: () => void }) {
         Saltar al contenido
       </a>
       <header className="border-b border-line bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 sm:gap-x-4">
           <Brand />
           <nav aria-label="Principal" className="order-last flex w-full gap-1 sm:order-none sm:w-auto sm:flex-1">
             <NavLink to="/" end className={link}>
@@ -56,7 +56,7 @@ function Layout({ user, onLogout }: { user: User; onLogout: () => void }) {
           </nav>
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden max-w-40 truncate text-muted sm:block">{user.name}</span>
-            <button type="button" onClick={onLogout} className="min-h-11 cursor-pointer px-2 font-semibold underline">
+            <button type="button" onClick={onLogout} className="min-h-11 cursor-pointer font-semibold underline sm:px-2">
               Cerrar sesión
             </button>
           </div>
