@@ -16,16 +16,27 @@ const error = (err) => ({ code: 1, out: '', err });
 function capture(program, args, options = {}) {
   const line = [program, ...args].join(' ');
   calls.push(line);
-  if (line.includes('get-caller-identity')) return ok({ Arn: state.arn, Account: '111122223333' });
+  if (line.includes('get-caller-identity')) return state.identity ?? ok({ Arn: state.arn, Account: '111122223333' });
   if (line.includes('describe-stacks')) {
     const status = state.stacks[args[args.indexOf('--stack-name') + 1]];
     return status
       ? ok({ Stacks: [{ StackStatus: status, CreationTime: new Date().toISOString(), Outputs: [{ OutputKey: 'BackupBucket', OutputValue: 'cubo' }] }] })
       : error('Stack does not exist');
   }
-  if (line.includes('delete-stack')) delete state.stacks[args[args.indexOf('--stack-name') + 1]];
+  if (line.includes('delete-stack')) {
+    const name = args[args.indexOf('--stack-name') + 1];
+    const blocked = state.undeletable.filter((e) => !args.includes(e.LogicalResourceId));
+    if (blocked.length) state.stacks[name] = 'DELETE_FAILED';
+    else delete state.stacks[name];
+  }
+  if (line.includes('describe-stack-events'))
+    return ok({ StackEvents: [...state.undeletable, { LogicalResourceId: 'PublicA', ResourceType: 'AWS::EC2::Subnet', ResourceStatus: 'DELETE_COMPLETE' },
+      { LogicalResourceId: 'PublicA', ResourceType: 'AWS::EC2::Subnet', ResourceStatus: 'DELETE_FAILED' }] });
   if (line.includes('describe-cluster')) return state.cluster ? ok({}) : error('ResourceNotFoundException');
-  if (line.includes('get-resources')) return ok({ ResourceTagMappingList: [] });
+  if (line.includes('describe-managed-prefix-lists')) return ok({ PrefixLists: [{ PrefixListId: 'pl-1' }] });
+  if (line.includes('describe-nodegroup')) return error('fin de la prueba');
+  if (line.includes('get-resources')) return ok({ ResourceTagMappingList: line.includes(state.left?.filter) ? [{ ResourceARN: state.left.arn }] : [] });
+  if (line.includes('describe-instances')) return ok({ Reservations: [{ Instances: [{ State: { Name: 'running' } }] }] });
   if (line.includes('pg_dump')) return state.dump;
   if (line.includes('pg_restore --list')) return ok('1; 0 1 TABLE DATA trip users trip');
   if (line.includes('psql')) return ok('5');
@@ -33,6 +44,7 @@ function capture(program, args, options = {}) {
 }
 function run(program, args) {
   calls.push([program, ...args].join(' '));
+  if (args[1] === 'deploy') state.stacks[args[args.indexOf('--stack-name') + 1]] = 'CREATE_COMPLETE';
   if (args[0] === 's3' && args[2].startsWith('s3://')) writeFileSync(args[3], state.downloaded);
   return { code: args[0] === 's3' ? state.s3 : 0 };
 }
@@ -43,16 +55,59 @@ const called = (text) => calls.findIndex((c) => c.includes(text));
 beforeEach(() => {
   calls = [];
   state = {
-    arn: 'arn:aws:iam::111122223333:user/ana', stacks: { 'travelmind-base': 'CREATE_COMPLETE', 'travelmind-app': 'CREATE_COMPLETE' },
-    cluster: true, dump: ok(), s3: 0, downloaded: 'copia',
+    arn: 'arn:aws:iam::111122223333:user/travelmind-deployer', identity: null, stacks: { 'travelmind-base': 'CREATE_COMPLETE', 'travelmind-app': 'CREATE_COMPLETE' },
+    undeletable: [], left: null, cluster: true, dump: ok(), s3: 0, downloaded: 'copia',
   };
 });
 
-test('rechaza la cuenta root sin consultar ni crear nada más', async () => {
-  state.arn = 'arn:aws:iam::111122223333:root';
-  for (const command of ['start', 'stop', 'status']) await assert.rejects(cloud([command, '--yes'], ''), /root/);
+// --- Identidad: solo travelmind-deployer ---
+const COMMANDS = ['start', 'stop', 'status', 'logs'];
+/** Los cuatro comandos se detienen tras la comprobación: una consulta de identidad cada uno y nada más. */
+async function assertBlocked(message) {
+  for (const command of COMMANDS) await assert.rejects(cloud([command, ...(command === 'logs' ? [] : ['--yes'])], ''), message);
+  assert.equal(calls.length, COMMANDS.length);
   assert.ok(calls.every((c) => c.includes('get-caller-identity')));
+}
+
+test('acepta el usuario travelmind-deployer', async () => {
+  await cloud(['status'], '');
+  assert.ok(called('get-caller-identity') === 0 && called('describe-stacks') > 0);
 });
+
+const ARN = 'arn:aws:iam::111122223333';
+const strangers = {
+  'la cuenta root': `${ARN}:root`,
+  'otro usuario de IAM': `${ARN}:user/ana`,
+  'un usuario cuyo nombre empieza igual': `${ARN}:user/travelmind-deployer-2`,
+  'un usuario cuyo nombre termina igual': `${ARN}:user/otro-travelmind-deployer`,
+  'un usuario que solo difiere en mayúsculas': `${ARN}:user/Travelmind-Deployer`,
+  'un usuario con el mismo nombre en otra ruta': `${ARN}:user/equipo/travelmind-deployer`,
+  'un rol con el mismo nombre': `${ARN}:role/travelmind-deployer`,
+  'un rol asumido con el mismo nombre': 'arn:aws:sts::111122223333:assumed-role/travelmind-deployer/travelmind-deployer',
+  'otro rol cuya sesión lleva el mismo nombre': 'arn:aws:sts::111122223333:assumed-role/Admin/travelmind-deployer',
+  'una sesión federada con el mismo nombre': 'arn:aws:sts::111122223333:federated-user/travelmind-deployer',
+  'un ARN de una cuenta distinta de la informada': 'arn:aws:iam::999999999999:user/travelmind-deployer',
+};
+for (const [name, arn] of Object.entries(strangers))
+  test(`rechaza ${name} sin consultar ni crear nada más`, async () => {
+    state.arn = arn;
+    await assertBlocked(/Solo se admite el usuario de IAM travelmind-deployer/);
+  });
+
+const unverifiable = {
+  'la sesión caducó': [error('ExpiredToken'), /No hay una sesión de AWS válida/],
+  'la respuesta está vacía': [ok(''), /No se pudo verificar la identidad/],
+  'la respuesta no es JSON': [ok('<html>'), /No se pudo verificar la identidad/],
+  'la respuesta es null': [ok('null'), /No se pudo verificar la identidad/],
+  'falta el ARN': [ok({ Account: '111122223333' }), /No se pudo verificar la identidad/],
+  'falta la cuenta': [ok({ Arn: `${ARN}:user/travelmind-deployer` }), /No se pudo verificar la identidad/],
+};
+for (const [name, [reply, message]] of Object.entries(unverifiable))
+  test(`se detiene sin hacer nada si ${name}`, async () => {
+    state.identity = reply;
+    await assertBlocked(message);
+  });
+
 
 test('stop respalda, verifica y solo después elimina; conserva la pila base', async () => {
   await cloud(['stop', '--yes'], '');
@@ -79,11 +134,47 @@ test('stop --sin-respaldo elimina aunque la base no responda', async () => {
   assert.ok(called('delete-stack') >= 0);
 });
 
+const cannotDelete = (LogicalResourceId, type) => ({ LogicalResourceId, ResourceType: `AWS::${type}`, ResourceStatus: 'DELETE_FAILED', PhysicalResourceId: 'x-1' });
+test('stop suelta un recurso gratuito que no se puede borrar, para que el clúster sí se elimine', async () => {
+  state.undeletable = [cannotDelete('NodeTemplate', 'EC2::LaunchTemplate')];
+  await cloud(['stop', '--yes'], '');
+  const deletes = calls.filter((c) => c.includes('delete-stack'));
+  assert.equal(deletes.length, 3);
+  assert.match(deletes[2], /--retain-resources NodeTemplate --region/); // PublicA falló antes, pero ya se borró
+  assert.ok(!state.stacks['travelmind-app']);
+});
+
+test('stop nunca suelta un recurso que se cobra: avisa', async () => {
+  for (const [id, type] of [['DataVolume', 'EC2::Volume'], ['Cluster', 'EKS::Cluster'], ['Balancer', 'ElasticLoadBalancingV2::LoadBalancer']]) {
+    calls = [];
+    state.stacks['travelmind-app'] = 'CREATE_COMPLETE';
+    state.undeletable = [cannotDelete(id, type)];
+    await assert.rejects(cloud(['stop', '--yes'], ''), /puede seguir cobrando/);
+    assert.equal(called('--retain-resources'), -1);
+  }
+});
+
+for (const filter of ['Key=project', 'Key=eks:cluster-name'])
+  test(`sin pila, stop y status avisan de un nodo encendido (${filter})`, async () => {
+    delete state.stacks['travelmind-app'];
+    state.left = { filter, arn: 'arn:aws:ec2:us-east-1:111122223333:instance/i-1' };
+    for (const command of ['stop', 'status']) await assert.rejects(cloud([command, '--yes'], ''), /instance\/i-1/);
+  });
+
 test('stop y start piden confirmación si no se usa --yes', async () => {
   for (const command of ['start', 'stop']) await assert.rejects(cloud([command], ''), /confirmación/);
   assert.equal(called('delete-stack'), -1);
   assert.equal(called('cloudformation deploy'), -1);
 });
+
+for (const [name, stacks] of Object.entries({ crear: {}, actualizar: { 'travelmind-base': 'CREATE_COMPLETE', 'travelmind-app': 'CREATE_COMPLETE' } }))
+  test(`start etiqueta las dos pilas al ${name}`, async () => {
+    state.stacks = stacks;
+    await assert.rejects(cloud(['start', '--yes'], ''), /grupo de nodos/); // se detiene después de las dos pilas
+    const deploys = calls.filter((c) => c.includes('cloudformation deploy'));
+    assert.deepEqual(deploys.map((c) => c.match(/--stack-name (\S+)/)[1]), ['travelmind-base', 'travelmind-app']);
+    for (const c of deploys) assert.match(c, / --tags project=travelmind( --|$)/);
+  });
 
 test('stop no hace nada si ya está apagado', async () => {
   delete state.stacks['travelmind-app'];

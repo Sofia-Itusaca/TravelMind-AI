@@ -11,6 +11,7 @@ const REGION = 'us-east-1';
 const BASE = 'travelmind-base';
 const APP = 'travelmind-app';
 const CLUSTER = 'travelmind';
+const DEPLOYER = 'travelmind-deployer';
 const BACKUP_KEY = 'travelmind.dump';
 const KUBECONFIG = join(STATE, 'kubeconfig-eks');
 const BACKUP = join(STATE, 'backups', 'eks.dump');
@@ -25,6 +26,21 @@ function must(message, ...args) {
   return result.out ? JSON.parse(result.out) : null;
 }
 
+/** Única identidad admitida: el usuario de IAM exacto. Cualquier otra, o una respuesta que no se entienda, detiene la operación. */
+function checkIdentity(profile, out) {
+  let who;
+  try {
+    who = JSON.parse(out);
+  } catch {
+    // Se trata abajo como identidad no verificada.
+  }
+  if (typeof who?.Arn !== 'string' || !/^\d{12}$/.test(who.Account))
+    fail('No se pudo verificar la identidad de AWS. No se hizo ninguna operación.');
+  if (who.Arn !== `arn:aws:iam::${who.Account}:user/${DEPLOYER}`)
+    fail(`El perfil "${profile}" usa "${who.Arn.split(':').pop()}". Solo se admite el usuario de IAM ${DEPLOYER}.\nNo se hizo ninguna operación. Sigue docs/deployment/AWS.md.`);
+  return who.Account;
+}
+
 function login(profile) {
   process.env.AWS_PROFILE = profile; // también lo usa kubectl para autenticarse
   process.env.AWS_PAGER = '';
@@ -32,10 +48,8 @@ function login(profile) {
   const who = aws('sts', 'get-caller-identity');
   if (who.code !== 0)
     fail(`No hay una sesión de AWS válida con el perfil "${profile}".\nInicia sesión: aws login --profile ${profile} --region ${REGION}\n\n${who.err}`);
-  const { Arn, Account } = JSON.parse(who.out);
-  if (Arn.endsWith(':root'))
-    fail(`El perfil "${profile}" usa la cuenta root. Por seguridad no se despliega con ella.\nCrea un usuario de IAM propio y sigue docs/deployment/AWS.md.`);
-  say(`AWS: ${Arn.split('/').pop()}, cuenta terminada en ${Account.slice(-4)}, región ${REGION}`);
+  const Account = checkIdentity(profile, who.out);
+  say(`AWS: ${DEPLOYER}, cuenta terminada en ${Account.slice(-4)}, región ${REGION}`);
 }
 
 function stack(name) {
@@ -58,6 +72,10 @@ function explainFailure(name) {
   for (const e of failed.slice(0, 5)) say(`  ${e.LogicalResourceId}: ${e.ResourceStatusReason}`);
 }
 
+/**
+ * Las etiquetas de la pila llegan a cada recurso al crearlo, y las políticas de IAM las exigen. `deploy` usa la forma clave=valor:
+ * con la de create-stack (Key=…,Value=…) crearía una etiqueta llamada "Key" y AWS denegaría la creación.
+ */
 function deployStack(name, file, params, ...extra) {
   const overrides = Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`);
   const { code } = run('aws', [
@@ -72,17 +90,40 @@ function deployStack(name, file, params, ...extra) {
   return stack(name).out;
 }
 
-/** Elimina la pila y espera. Un segundo intento resuelve dependencias de red que AWS libera con retraso. */
+// Sin costo propio. Si no se pueden borrar, se sueltan para que no impidan eliminar lo que sí se cobra.
+const FREE = /^AWS::EC2::(LaunchTemplate|VPC|Subnet|SecurityGroup|SecurityGroupIngress|InternetGateway|VPCGatewayAttachment|RouteTable|Route|SubnetRouteTableAssociation)$/;
+
+/** Recursos cuyo último estado es DELETE_FAILED. AWS devuelve primero los eventos más recientes. */
+function failedDeletions(name) {
+  const events = must('No se pudo consultar qué falló.', 'cloudformation', 'describe-stack-events', '--stack-name', name, '--max-items', '500').StackEvents;
+  const last = new Map();
+  for (const e of events) if (!last.has(e.LogicalResourceId)) last.set(e.LogicalResourceId, e);
+  return [...last.values()].filter((e) => e.ResourceStatus === 'DELETE_FAILED' && e.ResourceType !== 'AWS::CloudFormation::Stack');
+}
+
+/**
+ * Elimina la pila y espera. El segundo intento resuelve dependencias de red que AWS libera con retraso. El tercero conserva los
+ * recursos gratuitos que sigan fallando: si no, AWS mantendría también el clúster del que dependen, que sí se cobra.
+ */
 async function deleteStack(name) {
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    must('No se pudo iniciar la eliminación.', 'cloudformation', 'delete-stack', '--stack-name', name);
+  let kept = [];
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    if (attempt === 3) {
+      kept = failedDeletions(name).filter((e) => FREE.test(e.ResourceType));
+      if (!kept.length) break;
+    }
+    must('No se pudo iniciar la eliminación.', 'cloudformation', 'delete-stack', '--stack-name', name,
+      ...(kept.length ? ['--retain-resources', ...kept.map((e) => e.LogicalResourceId)] : []));
     let current;
     while ((current = stack(name))?.status === 'DELETE_IN_PROGRESS') {
       process.stdout.write('.');
       await sleep(20_000);
     }
     say('');
-    if (!current) return;
+    if (!current) {
+      if (kept.length) say(`Quedaron sin borrar, sin costo: ${kept.map((e) => `${e.LogicalResourceId} (${e.PhysicalResourceId})`).join(', ')}. Debe eliminarlos un administrador.`);
+      return;
+    }
     explainFailure(name);
   }
   fail(`AWS no pudo eliminar todo ${name} y puede seguir cobrando.\nRepite el comando o revisa CloudFormation en la consola.`);
@@ -159,7 +200,7 @@ const commands = {
     const lists = must('No se encontró la lista de direcciones de CloudFront.', 'ec2', 'describe-managed-prefix-lists',
       '--filters', 'Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing');
     say('Creando la infraestructura. La primera vez tarda entre 15 y 25 minutos.');
-    const app = deployStack(APP, 'deploy/aws/app.yaml', { CloudFrontPrefixList: lists.PrefixLists[0].PrefixListId }, '--capabilities', 'CAPABILITY_IAM');
+    const app = deployStack(APP, 'deploy/aws/app.yaml', { CloudFrontPrefixList: lists.PrefixLists[0].PrefixListId });
 
     const { nodegroup } = must('No se pudo leer el grupo de nodos.', 'eks', 'describe-nodegroup', '--cluster-name', CLUSTER, '--nodegroup-name', app.NodegroupName);
     must('No se pudo conectar el balanceador con el nodo.', 'autoscaling', 'attach-load-balancer-target-groups',
@@ -185,7 +226,10 @@ const commands = {
 
   async status() {
     const app = stack(APP);
-    if (!app) return say('Apagado: no hay infraestructura con cobro por hora. Enciéndelo con: travelmind cloud start');
+    if (!app) {
+      checkNothingLeft();
+      return say('Apagado: no hay infraestructura con cobro por hora. Enciéndelo con: travelmind cloud start');
+    }
     const hours = (Date.now() - app.created) / 3_600_000;
     say(`Infraestructura: ${app.status}`);
     say(`Encendido hace ${hours.toFixed(1)} h. Costo aproximado: ${money(hours * USD_PER_HOUR)} (estimación, no la factura)`);
@@ -202,7 +246,10 @@ const commands = {
 
   async stop(options) {
     const app = stack(APP);
-    if (!app) return say('Ya está apagado: no hay infraestructura con cobro por hora.');
+    if (!app) {
+      checkNothingLeft();
+      return say('Ya está apagado: no hay infraestructura con cobro por hora.');
+    }
     say('\nSe respaldará la base de datos y se eliminarán: clúster, nodo, balanceador, disco, red y CloudFront.');
     say('Se conservan: código, imágenes en ECR y respaldos en S3 (unos centavos al mes). La próxima URL será distinta.');
     if (options['sin-respaldo']) say('ATENCIÓN: con --sin-respaldo se pierden los datos creados desde el último respaldo.');
@@ -218,13 +265,19 @@ const commands = {
     }
     say('Eliminando la infraestructura. Suele tardar entre 10 y 20 minutos.');
     await deleteStack(APP);
-    const left = must('No se pudo comprobar el resultado.', 'resourcegroupstaggingapi', 'get-resources', '--tag-filters', 'Key=project,Values=travelmind',
-      '--resource-type-filters', 'eks:cluster', 'ec2:instance', 'ec2:volume', 'elasticloadbalancing:loadbalancer');
-    const pending = left.ResourceTagMappingList.map((r) => r.ResourceARN.split(':').pop()).filter(stillExists);
-    if (pending.length) fail(`La pila se eliminó, pero AWS aún lista: ${pending.join(', ')}. Revísalo en la consola.`);
+    checkNothingLeft();
     say('Apagado. No quedan recursos con cobro por hora. Para volver a encender: travelmind cloud start');
   },
 };
+
+/** Busca lo que se cobra por hora. Además de `project`, usa la etiqueta que pone EKS, por si un nodo no recibió la nuestra. */
+function checkNothingLeft() {
+  const found = ['Key=project,Values=travelmind', `Key=eks:cluster-name,Values=${CLUSTER}`].flatMap((filter) =>
+    must('No se pudo comprobar si queda algo encendido.', 'resourcegroupstaggingapi', 'get-resources', '--tag-filters', filter,
+      '--resource-type-filters', 'eks:cluster', 'ec2:instance', 'ec2:volume', 'elasticloadbalancing:loadbalancer').ResourceTagMappingList);
+  const pending = [...new Set(found.map((r) => r.ResourceARN.split(':').pop()))].filter(stillExists);
+  if (pending.length) fail(`No hay pila, pero siguen existiendo y pueden cobrarse: ${pending.join(', ')}. Revísalo en la consola de AWS.`);
+}
 
 /** El índice de etiquetas conserva durante un rato recursos ya eliminados: se comprueba cada uno. */
 function stillExists(id) {

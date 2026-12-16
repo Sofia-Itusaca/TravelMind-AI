@@ -62,7 +62,7 @@ variante `local` y se ejecutan las pruebas de humo, persistencia y E2E.
 ## 5. Condiciones de AWS
 
 Región `us-east-1`. Versiones de EKS con soporte estándar al 2026-12-15: 1.35, 1.36 y 1.37; se usa 1.36, la misma
-versión menor que kubectl. La CLI rechaza la cuenta root.
+versión menor que kubectl. La CLI solo admite el usuario de IAM `travelmind-deployer`.
 
 **Sin comprobar:** si el plan gratuito permite crear clústeres EKS.
 
@@ -77,6 +77,7 @@ flowchart LR
 
 | Pila | Contenido | Al apagar |
 |---|---|---|
+| `travelmind-acceso` | Usuario, dos políticas y tres roles de EKS, creados una vez por un administrador | Se conserva |
 | `travelmind-base` | ECR, respaldos en S3, aviso de gasto | Se conserva |
 | `travelmind-app` | Red, clúster 1.36, un nodo `m7i-flex.large`, balanceador, disco, CloudFront | Se elimina |
 

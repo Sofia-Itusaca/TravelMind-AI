@@ -59,19 +59,13 @@ Resources:
     Properties: { SubnetId: !Ref PublicB, RouteTableId: !Ref PublicRoutes }
 
   # --- Cluster ---
-  ClusterRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement: [{ Effect: Allow, Principal: { Service: eks.amazonaws.com }, Action: "sts:AssumeRole" }]
-      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEKSClusterPolicy"]
+  # Los roles vienen de roles.yaml
   Cluster:
     Type: AWS::EKS::Cluster
     Properties:
       Name: travelmind
       Version: !Ref KubernetesVersion
-      RoleArn: !GetAtt ClusterRole.Arn
+      RoleArn: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/travelmind-eks-cluster"
       BootstrapSelfManagedAddons: false
       UpgradePolicy: { SupportType: STANDARD } # nunca pasa al soporte extendido, que cuesta seis veces mas
       AccessConfig: { AuthenticationMode: API, BootstrapClusterCreatorAdminPermissions: true }
@@ -79,20 +73,15 @@ Resources:
         SubnetIds: [!Ref PublicA, !Ref PublicB]
         EndpointPublicAccess: true # la API exige credenciales de IAM
         EndpointPrivateAccess: true
-  NodeRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: "sts:AssumeRole" }]
-      ManagedPolicyArns:
-        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEKSWorkerNodePolicy"
-        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"
-        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonEKS_CNI_Policy"
   NodeTemplate:
     Type: AWS::EC2::LaunchTemplate
     Properties:
+      TagSpecifications:
+        - { ResourceType: launch-template, Tags: [{ Key: project, Value: travelmind }] }
       LaunchTemplateData:
+        InstanceType: !Ref InstanceType
+        # El mismo grupo que EKS pondria por defecto; explicito, para que IAM pueda exigirlo al lanzar el nodo
+        SecurityGroupIds: [!GetAtt Cluster.ClusterSecurityGroupId]
         MetadataOptions: { HttpTokens: required, HttpPutResponseHopLimit: 1 } # los pods no alcanzan las credenciales del nodo
         BlockDeviceMappings:
           - { DeviceName: /dev/xvda, Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true, DeleteOnTermination: true } }
@@ -110,33 +99,26 @@ Resources:
     Properties: { ClusterName: !Ref Cluster, AddonName: eks-pod-identity-agent }
   Nodes:
     Type: AWS::EKS::Nodegroup
-    DependsOn: [DefaultRoute, RoutesA, CniAddon, KubeProxyAddon]
+    DependsOn: [DefaultRoute, RoutesA, CniAddon, KubeProxyAddon, DataVolume] # el disco se borra despues que el nodo
     Properties:
       ClusterName: !Ref Cluster
-      NodeRole: !GetAtt NodeRole.Arn
+      NodeRole: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/travelmind-eks-node"
       Subnets: [!Ref PublicA] # la misma zona que el disco de datos
-      InstanceTypes: [!Ref InstanceType]
       AmiType: AL2023_x86_64_STANDARD
       LaunchTemplate: { Id: !Ref NodeTemplate, Version: !GetAtt NodeTemplate.LatestVersionNumber }
       ScalingConfig: { MinSize: 1, DesiredSize: 1, MaxSize: 1 }
+      Tags: { project: travelmind } # la exige IAM en CreateNodegroup; EKS no la copia a las instancias, que usan NodeTemplate
   DnsAddon:
     Type: AWS::EKS::Addon
     DependsOn: Nodes
     Properties: { ClusterName: !Ref Cluster, AddonName: coredns }
-  StorageRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement: [{ Effect: Allow, Principal: { Service: pods.eks.amazonaws.com }, Action: ["sts:AssumeRole", "sts:TagSession"] }]
-      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"]
   StorageAddon:
     Type: AWS::EKS::Addon
     DependsOn: [Nodes, PodIdentityAddon]
     Properties:
       ClusterName: !Ref Cluster
       AddonName: aws-ebs-csi-driver
-      PodIdentityAssociations: [{ ServiceAccount: ebs-csi-controller-sa, RoleArn: !GetAtt StorageRole.Arn }]
+      PodIdentityAssociations: [{ ServiceAccount: ebs-csi-controller-sa, RoleArn: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/travelmind-ebs-csi" }]
   DataVolume:
     Type: AWS::EC2::Volume
     DeletionPolicy: Delete # travelmind cloud stop respalda la base antes de eliminar la pila
@@ -203,13 +185,6 @@ Resources:
         Arn: !Ref Balancer
         HTTPPort: 80
         OriginProtocolPolicy: http-only
-  SecurityHeaders:
-    Type: AWS::CloudFront::ResponseHeadersPolicy
-    Properties:
-      ResponseHeadersPolicyConfig:
-        Name: travelmind-hsts
-        SecurityHeadersConfig:
-          StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, Override: true }
   Distribution:
     Type: AWS::CloudFront::Distribution
     Properties:
@@ -229,7 +204,7 @@ Resources:
           Compress: true
           CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # CachingDisabled
           OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3 # AllViewer
-          ResponseHeadersPolicyId: !Ref SecurityHeaders
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # SecurityHeadersPolicy, incluye HSTS
 
 Outputs:
   Url: { Value: !Sub "https://${Distribution.DomainName}" }

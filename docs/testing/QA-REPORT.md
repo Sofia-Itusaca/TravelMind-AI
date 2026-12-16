@@ -10,7 +10,7 @@ Fecha: 2026-12-15. Entorno: Windows 11, Docker 29.8.2, K3s 1.35.5 con k3d. LLM s
 | Reglas de negocio (`travel_data/domain.py`) | Incluida en la anterior | Cobertura 100 % |
 | Open-Meteo real | `sh services/test.sh -m live` | 1 aprobada |
 | Componentes del frontend | `npx vitest run` | 20 aprobadas |
-| Comandos de la nube, con AWS simulado | `npm test` | 8 aprobadas |
+| Comandos de la nube, con AWS simulado | `npm test` | 45 aprobadas |
 | Contratos OpenAPI | `sh tests/contract/run.sh` | Los tres servicios, sin fallos en más de 1700 casos generados |
 | E2E en Compose: escritorio, teléfonos y tabletas emulados | `npx playwright test` | 22 de 22 |
 | E2E en K3s | `BASE_URL=http://localhost:8090 npx playwright test` | 14 de 14, antes de la adaptación a móviles |
