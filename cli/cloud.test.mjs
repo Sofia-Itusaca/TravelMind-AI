@@ -8,8 +8,10 @@ import { beforeEach, mock, test } from 'node:test';
 
 const real = await import('./lib.mjs');
 const STATE = mkdtempSync(join(tmpdir(), 'travelmind-'));
-let calls, state;
+let calls, state, environments;
 
+const REGISTRY = '111122223333.dkr.ecr.us-east-1.amazonaws.com';
+const TOKEN = 'f'.repeat(2732); // como el de ECR: no cabe en el almacén de credenciales de Windows
 const ok = (out = '') => ({ code: 0, out: typeof out === 'string' ? out : JSON.stringify(out), err: '', raw: Buffer.from('copia') });
 const error = (err) => ({ code: 1, out: '', err });
 
@@ -20,9 +22,11 @@ function capture(program, args, options = {}) {
   if (line.includes('describe-stacks')) {
     const status = state.stacks[args[args.indexOf('--stack-name') + 1]];
     return status
-      ? ok({ Stacks: [{ StackStatus: status, CreationTime: new Date().toISOString(), Outputs: [{ OutputKey: 'BackupBucket', OutputValue: 'cubo' }] }] })
+      ? ok({ Stacks: [{ StackStatus: status, CreationTime: new Date().toISOString(), Outputs: [{ OutputKey: 'BackupBucket', OutputValue: 'cubo' }, { OutputKey: 'Registry', OutputValue: REGISTRY }] }] })
       : error('Stack does not exist');
   }
+  if (line.includes('get-login-password')) return state.token;
+  if (line.includes('describe-images')) return state.published ? ok({}) : error('ImageNotFoundException');
   if (line.includes('delete-stack')) {
     const name = args[args.indexOf('--stack-name') + 1];
     const blocked = state.undeletable.filter((e) => !args.includes(e.LogicalResourceId));
@@ -46,8 +50,10 @@ function capture(program, args, options = {}) {
   if (line.includes('psql')) return state.tables;
   return ok();
 }
-function run(program, args) {
+function run(program, args, options = {}) {
   calls.push([program, ...args].join(' '));
+  environments.push([args[0], options.env]);
+  if (program === 'docker' && args[0] === 'push') return { code: state.push };
   if (args[1] === 'deploy') state.stacks[args[args.indexOf('--stack-name') + 1]] = 'CREATE_COMPLETE';
   if (args[0] === 's3' && args[2].startsWith('s3://')) writeFileSync(args[3], state.downloaded);
   return { code: args[0] === 's3' ? state.s3 : 0 };
@@ -58,9 +64,10 @@ const { cloud } = await import('./cloud.mjs');
 const called = (text) => calls.findIndex((c) => c.includes(text));
 beforeEach(() => {
   calls = [];
+  environments = [];
   state = {
     arn: 'arn:aws:iam::111122223333:user/travelmind-deployer', identity: null, stacks: { 'travelmind-base': 'CREATE_COMPLETE', 'travelmind-app': 'CREATE_COMPLETE' },
-    undeletable: [], left: null, cluster: true, dump: ok(), s3: 0, downloaded: 'copia',
+    undeletable: [], left: null, cluster: true, dump: ok(), s3: 0, downloaded: 'copia', token: ok(TOKEN), published: true, push: 0,
     volumes: ok({ Volumes: [{ VolumeId: 'vol-1' }] }), pod: ok(), disk: ok(), whole: ok(), tables: ok('5'),
   };
 });
@@ -207,6 +214,36 @@ for (const [name, stacks] of Object.entries({ crear: {}, actualizar: { 'travelmi
     const deploys = calls.filter((c) => c.includes('cloudformation deploy'));
     assert.deepEqual(deploys.map((c) => c.match(/--stack-name (\S+)/)[1]), ['travelmind-base', 'travelmind-app']);
     for (const c of deploys) assert.match(c, / --tags project=travelmind( --|$)/);
+  });
+
+test('start entrega el token de ECR solo a docker push, sin guardarlo ni mostrarlo', async () => {
+  state.published = false;
+  await assert.rejects(cloud(['start', '--yes'], ''), /grupo de nodos/); // las imágenes ya se publicaron
+  const pushes = environments.filter(([command]) => command === 'push');
+  assert.equal(pushes.length, 4);
+  for (const [, env] of pushes) {
+    const { DOCKER_AUTH_CONFIG, ...rest } = env;
+    const { auths } = JSON.parse(DOCKER_AUTH_CONFIG);
+    assert.deepEqual(Object.keys(auths), [REGISTRY]);
+    assert.equal(Buffer.from(auths[REGISTRY].auth, 'base64').toString(), `AWS:${TOKEN}`);
+    assert.deepEqual(rest, { ...process.env }); // Docker conserva el resto de su entorno
+  }
+  assert.ok(environments.every(([command, env]) => command === 'push' || !env?.DOCKER_AUTH_CONFIG));
+  assert.equal(process.env.DOCKER_AUTH_CONFIG, undefined);
+  assert.equal(called('docker login'), -1);
+  assert.equal(called(TOKEN), -1);
+});
+
+for (const [name, prepare] of Object.entries({
+  'ECR no entrega el token': () => (state.token = error('denegado')),
+  'el token llega vacío': () => (state.token = ok()),
+  'no se puede publicar una imagen': () => Object.assign(state, { published: false, push: 1 }),
+}))
+  test(`start no crea la infraestructura si ${name}`, async () => {
+    state.stacks = {};
+    prepare();
+    await assert.rejects(cloud(['start', '--yes'], ''), (e) => /No se pudo (acceder a ECR|publicar)/.test(e.message) && !e.message.includes(TOKEN));
+    assert.equal(called('--stack-name travelmind-app --template-file'), -1);
   });
 
 test('stop no hace nada si ya está apagado', async () => {

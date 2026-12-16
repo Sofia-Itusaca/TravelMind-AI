@@ -60,6 +60,9 @@ travelmind cloud start --email tu-correo
 ```
 
 Muestra el costo, pide confirmación, tarda de 15 a 25 minutos y termina con la URL `https://….cloudfront.net`.
+Necesita Docker 28.3 o posterior (`docker --version`), en marcha. La CLI publica las imágenes sin usar `docker login`: no
+cambia la configuración de Docker ni guarda el token de ECR.
+
 `--email` crea un aviso de gasto a los 10 y 20 USD mensuales; basta indicarlo la primera vez.
 
 ## 4. Apagar
@@ -82,6 +85,7 @@ Cerrar la terminal o apagar el equipo **no** detiene el gasto: solo `cloud stop`
 | Situación | Qué hacer |
 |---|---|
 | `cloud start` se interrumpe | Repite el comando, o `travelmind cloud stop` para no pagar |
+| «No se pudo publicar» una imagen | En el primer encendido, todavía no hay nada con cobro por hora. Comprueba que Docker esté en marcha y sea la versión 28.3 o posterior, y repite `cloud start` |
 | AWS rechaza un recurso por el plan gratuito | El motivo aparece en pantalla. Las alternativas son pasar al plan de pago o presentar en K3s |
 | `cloud stop` no puede respaldar (la base no responde, falta PostgreSQL o falta el clúster) | No elimina nada y sigue cobrando. Repite el comando; si persiste, crea una instantánea del disco `travelmind-datos` en la consola de EC2 con un administrador y, cuando esté completada, `travelmind cloud stop --sin-respaldo`. Sin la instantánea se pierden los datos desde el último respaldo |
 | `cloud start` avisa de «un apagado sin terminar» | Ejecuta `travelmind cloud stop` hasta que diga que está apagado y vuelve a encender |
