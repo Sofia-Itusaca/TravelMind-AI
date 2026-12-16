@@ -155,12 +155,18 @@ function connect() {
   return kubeClient(KUBECONFIG);
 }
 
-/** Hay algo que respaldar si la base existe y tiene tablas. Si no se puede saber, se detiene. */
+/** El disco de datos sigue en la cuenta. Si no se puede consultar, se detiene. */
+const diskExists = () => must('No se pudo comprobar el disco. No se eliminó nada.', 'ec2', 'describe-volumes',
+  '--filters', 'Name=tag:project,Values=travelmind', 'Name=tag:Name,Values=travelmind-datos').Volumes.length > 0;
+
+/** Hay algo que respaldar si la base existe y tiene tablas. Si no se puede saber, se detiene. Sin pod, solo está vacía si nunca se conectó el disco. */
 function hasData(kube) {
   const pod = kube.read('get', 'pod', 'postgres-0');
   if (pod.code !== 0) {
-    if (pod.err.includes('NotFound')) return false;
-    fail(`No se pudo consultar el clúster:\n${pod.err}`);
+    if (!pod.err.includes('NotFound')) fail(`No se pudo consultar el clúster:\n${pod.err}`);
+    const disk = kube.read('get', 'pv', 'travelmind-data');
+    if (disk.code !== 0 && disk.err.includes('NotFound')) return false;
+    fail(disk.code === 0 ? 'PostgreSQL no está en marcha, pero su disco puede tener datos.' : `No se pudo consultar el disco:\n${disk.err}`);
   }
   const count = kube.read('exec', 'postgres-0', '--', 'psql', '-U', 'postgres', '-d', 'travelmind', '-tAc',
     "select count(*) from pg_tables where schemaname = 'trip'");
@@ -189,7 +195,8 @@ const commands = {
     say(`\nSe creará o actualizará en AWS: un clúster EKS, un nodo m7i-flex.large, un balanceador, un disco y CloudFront.`);
     say(`Costo aproximado: ${money(USD_PER_HOUR)} por hora, ${money(USD_PER_HOUR * 24)} por día, hasta ejecutar: travelmind cloud stop`);
     if (!options.yes && !(await confirm('¿Crear los recursos?'))) return say('No se creó nada.');
-    if (current && /^(ROLLBACK|DELETE)/.test(current.status)) {
+    if (current?.status === 'DELETE_FAILED') fail('Hay un apagado sin terminar y puede quedar información sin respaldar. Ejecuta primero: travelmind cloud stop');
+    if (current && /^ROLLBACK/.test(current.status) && !current.status.endsWith('IN_PROGRESS')) {
       say('Limpiando un intento anterior que no terminó…');
       await deleteStack(APP);
     } else if (current?.status.endsWith('IN_PROGRESS')) fail(`Hay una operación en curso (${current.status}). Espera a que termine.`);
@@ -256,6 +263,9 @@ const commands = {
     if (!options.yes && !(await confirm('¿Apagar y eliminar?'))) return say('No se eliminó nada.');
     const cluster = aws('eks', 'describe-cluster', '--name', CLUSTER);
     if (cluster.code !== 0 && !cluster.err.includes('ResourceNotFoundException')) fail(`No se pudo consultar el clúster:\n${cluster.err}`);
+    // Sin clúster no se puede respaldar. Solo es seguro seguir si la pila nunca llegó a completarse o si el disco ya no existe.
+    if (cluster.code !== 0 && !options['sin-respaldo'] && !/^(ROLLBACK|CREATE_FAILED)/.test(app.status) && diskExists())
+      fail('El clúster ya no existe y no se puede respaldar la base. No se eliminó nada y AWS sigue cobrando.\nSi un apagado anterior no confirmó «Respaldo guardado y verificado en S3», crea antes una instantánea del disco travelmind-datos en la consola de EC2. Después: travelmind cloud stop --sin-respaldo');
     if (cluster.code === 0 && !options['sin-respaldo']) {
       try {
         saveBackup(stack(BASE).out.BackupBucket);
