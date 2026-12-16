@@ -13,6 +13,12 @@ Proyecto académico. Qué es real y qué no:
 | Presupuesto | Calculado por código con tarifas que son **supuestos del proyecto**, no precios de mercado |
 | Textos y selección de actividades | **Modelo simulado** por defecto, señalado en cada plan. Admite Claude API con una clave |
 
+## 🎥 Demostración del proyecto
+
+[![TravelMind AI - Demostración](https://img.youtube.com/vi/ID_DEL_VIDEO/0.jpg)](https://www.youtube.com/watch?v=ID_DEL_VIDEO)
+
+**Video de demostración:** [Ver TravelMind AI](./NOMBRE-EXACTO-DEL-VIDEO.mp4)
+
 ## Uso
 
 Requisitos: Docker Desktop abierto y Node 20 o superior. La primera vez, en la carpeta del proyecto: `npm link`.
